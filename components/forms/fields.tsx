@@ -114,3 +114,14 @@ export function StatusChoice({
     </fieldset>
   )
 }
+
+export function Suggestions({ id, values }: { id: string; values: string[] }) {
+  if (!values.length) return null
+  return (
+    <datalist id={id}>
+      {values.map((v) => (
+        <option key={v} value={v} />
+      ))}
+    </datalist>
+  )
+}

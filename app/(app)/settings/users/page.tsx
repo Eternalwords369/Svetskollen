@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { roleLabel } from '@/lib/labels'
 import type { AppUser, Company } from '@/lib/types'
 import { CompanyForm, CreateUserForm, RoleSelect } from '@/components/forms/SettingsForms'
+import { SettingsTabs } from '@/components/SettingsTabs'
 import { Card, PageHeader } from '@/components/ui'
 
 export const metadata: Metadata = { title: 'Användare' }
@@ -18,7 +19,10 @@ export default async function UsersPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Användare och företag" />
+      <div>
+        <PageHeader title="Inställningar" />
+        <SettingsTabs active="/settings/users" />
+      </div>
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Användare ({users?.length ?? 0})</h2>

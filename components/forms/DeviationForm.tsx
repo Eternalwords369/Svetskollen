@@ -6,8 +6,10 @@ import { createDeviation } from '@/app/actions/records'
 import { PhotoInput } from '@/components/PhotoInput'
 import { Button, Field, FormMessage } from '@/components/ui'
 import { deviationTypeLabel, dispositionLabel } from '@/lib/labels'
+import { isRequired, type FormSettings } from '@/lib/form-settings'
 import { DEVIATION_TYPES, DISPOSITIONS } from '@/lib/types'
 import { SelectField, StatusChoice, TextArea } from './fields'
+import { DraftNotice, useDraft } from './use-draft'
 import { formValues, useSubmit } from './use-submit'
 
 type Option = { id: string; label: string }
@@ -19,6 +21,7 @@ export function DeviationForm({
   materials,
   weldReports,
   linked,
+  settings,
 }: {
   projectId: string
   companyId: string
@@ -26,8 +29,11 @@ export function DeviationForm({
   materials: Option[]
   weldReports: Option[]
   linked?: string // "m:<id>" eller "w:<id>"
+  settings: FormSettings
 }) {
   const router = useRouter()
+  const draft = useDraft(`draft:deviation:${projectId}`)
+  const req = (field: string) => isRequired(settings, 'deviation', field)
   const { pending, errors, message, submit } = useSubmit()
   const [photos, setPhotos] = useState<string[]>([])
   const [uploading, setUploading] = useState(false)
@@ -46,13 +52,17 @@ export function DeviationForm({
           weld_report_id: link?.startsWith('w:') ? link.slice(2) : null,
           photo_urls: photos,
         }),
-      () => router.push(`/projects/${projectId}?saved=deviation`),
+      () => {
+        draft.clear()
+        router.push(`/projects/${projectId}?saved=deviation`)
+      },
     )
   }
 
   const linkError = errors.material_id ?? errors.weld_report_id
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form ref={draft.ref} onSubmit={onSubmit} noValidate className="space-y-5">
+      {draft.restored && <DraftNotice onDiscard={draft.discard} />}
       <FormMessage message={message} />
       <div className="grid gap-5 sm:grid-cols-2">
         <SelectField
@@ -89,8 +99,13 @@ export function DeviationForm({
         </Field>
       </div>
       <TextArea name="description" label="Beskrivning" required rows={4} placeholder="Vad är fel, var och hur upptäcktes det?" error={errors.description} />
-      <Field name="photo_urls" label="Bilder" error={errors.photo_urls}>
-        <PhotoInput folder={`${companyId}/${projectId}`} onChange={setPhotos} onBusyChange={setUploading} />
+      <Field name="photo_urls" label="Bilder" required={req('photo_urls')} error={errors.photo_urls}>
+        <PhotoInput
+          folder={`${companyId}/${projectId}`}
+          onChange={setPhotos}
+          onBusyChange={setUploading}
+          invalid={!!errors.photo_urls}
+        />
       </Field>
       <StatusChoice
         name="disposition"
@@ -101,10 +116,11 @@ export function DeviationForm({
         options={DISPOSITIONS.map((d) => [d, dispositionLabel[d]])}
         error={errors.disposition}
       />
-      <TextArea name="action" label="Planerad åtgärd" error={errors.action} />
+      <TextArea name="action" label="Planerad åtgärd" required={req('action')} error={errors.action} />
       <SelectField
         name="responsible_user_id"
         label="Ansvarig"
+        required={req('responsible_user_id')}
         placeholder="Ingen vald ännu"
         options={colleagues.map((c) => [c.id, c.full_name])}
         error={errors.responsible_user_id}

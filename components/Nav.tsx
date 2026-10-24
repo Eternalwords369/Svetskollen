@@ -19,9 +19,10 @@ export function Nav({ user }: { user: AppUser }) {
     { href: '/dashboard', label: 'Översikt', icon: 'home' },
     { href: '/projects', label: 'Projekt', icon: 'folder' },
     { href: '/archive', label: 'Arkiv', icon: 'search' },
-    ...(user.role === 'admin' ? [{ href: '/settings/users', label: 'Användare', icon: 'users' }] : []),
+    ...(user.role === 'admin' ? [{ href: '/settings/users', label: 'Inställningar', icon: 'users' }] : []),
   ]
-  const active = (href: string) => path === href || path.startsWith(`${href}/`)
+  const active = (href: string) =>
+    path === href || path.startsWith(`${href}/`) || (href.startsWith('/settings') && path.startsWith('/settings'))
 
   return (
     <>

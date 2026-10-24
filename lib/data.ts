@@ -1,4 +1,5 @@
 import 'server-only'
+import { readFormSettings } from './form-settings'
 import type { createClient } from './supabase/server'
 import type { AppUser, Company, Deviation, Material, Project, Signature, WeldReport } from './types'
 
@@ -49,4 +50,9 @@ export async function signedUrls(db: Db, paths: string[], expiresIn = 3600) {
   if (!unique.length) return new Map<string, string>()
   const { data } = await db.storage.from('attachments').createSignedUrls(unique, expiresIn)
   return new Map((data ?? []).flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl] as const] : [])))
+}
+
+export async function getFormSettings(db: Db, companyId: string) {
+  const { data } = await db.from('companies').select('form_settings').eq('id', companyId).single()
+  return readFormSettings(data?.form_settings)
 }

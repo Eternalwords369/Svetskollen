@@ -8,12 +8,26 @@ import { SignaturePad, type SignatureHandle } from '@/components/SignaturePad'
 import { Button, Field, FormMessage } from '@/components/ui'
 import { certificateTypeLabel, statusLabel } from '@/lib/labels'
 import { materialStatusesFor, requiresSignature } from '@/lib/permissions'
+import { isRequired, type FormSettings } from '@/lib/form-settings'
 import { CERTIFICATE_TYPES, type Role } from '@/lib/types'
-import { SelectField, StatusChoice, TextArea, TextField } from './fields'
+import { SelectField, StatusChoice, Suggestions, TextArea, TextField } from './fields'
+import { DraftNotice, useDraft } from './use-draft'
 import { formValues, today, useSubmit } from './use-submit'
 
-export function MaterialForm({ projectId, companyId, role }: { projectId: string; companyId: string; role: Role }) {
+export function MaterialForm({
+  projectId,
+  companyId,
+  role,
+  settings,
+}: {
+  projectId: string
+  companyId: string
+  role: Role
+  settings: FormSettings
+}) {
   const router = useRouter()
+  const draft = useDraft(`draft:material:${projectId}`)
+  const req = (field: string) => isRequired(settings, 'material', field)
   const { pending, errors, message, submit } = useSubmit()
   const [photos, setPhotos] = useState<string[]>([])
   const [uploading, setUploading] = useState(false)
@@ -28,24 +42,28 @@ export function MaterialForm({ projectId, companyId, role }: { projectId: string
         const signature_path = requiresSignature(status) ? await signature.current?.upload(companyId) : null
         return createMaterial({ ...values, project_id: projectId, status, photo_urls: photos, signature_path })
       },
-      (r) =>
+      (r) => {
+        draft.clear()
         router.push(
           status === 'deviation'
             ? `/projects/${projectId}/deviations/new?material_id=${r.id}`
             : `/projects/${projectId}?saved=material`,
-        ),
+        )
+      },
     )
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form ref={draft.ref} onSubmit={onSubmit} noValidate className="space-y-5">
+      {draft.restored && <DraftNotice onDiscard={draft.discard} />}
       <FormMessage message={message} />
-      <TextField name="supplier" label="Leverantör" required error={errors.supplier} autoComplete="organization" />
+      <TextField name="supplier" label="Leverantör" required list="supplier-presets" error={errors.supplier} autoComplete="organization" />
+      <Suggestions id="supplier-presets" values={settings.presets.suppliers} />
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField name="delivery_date" label="Leveransdatum" type="date" required defaultValue={today()} error={errors.delivery_date} />
         <TextField name="material_type" label="Materialtyp" required placeholder="t.ex. Plåt, Rör, HEA" error={errors.material_type} />
         <TextField name="grade" label="Kvalitet" required placeholder="t.ex. S355J2+N" error={errors.grade} />
-        <TextField name="dimension" label="Dimension" placeholder="t.ex. 10 × 2000 × 6000" error={errors.dimension} />
+        <TextField name="dimension" label="Dimension" required={req('dimension')} placeholder="t.ex. 10 × 2000 × 6000" error={errors.dimension} />
         <TextField name="charge_number" label="Chargenummer" required error={errors.charge_number} />
         <SelectField
           name="certificate_type"
@@ -56,7 +74,7 @@ export function MaterialForm({ projectId, companyId, role }: { projectId: string
           options={CERTIFICATE_TYPES.map((t) => [t, certificateTypeLabel[t]])}
           error={errors.certificate_type}
         />
-        <TextField name="certificate_number" label="Certifikatnummer" error={errors.certificate_number} />
+        <TextField name="certificate_number" label="Certifikatnummer" required={req('certificate_number')} error={errors.certificate_number} />
       </div>
       <Field name="photo_urls" label="Foto på märkning eller certifikat" required error={errors.photo_urls}>
         <PhotoInput
@@ -66,7 +84,7 @@ export function MaterialForm({ projectId, companyId, role }: { projectId: string
           invalid={!!errors.photo_urls}
         />
       </Field>
-      <TextArea name="notes" label="Anteckningar" error={errors.notes} />
+      <TextArea name="notes" label="Anteckningar" required={req('notes')} error={errors.notes} />
       <StatusChoice
         name="status"
         label="Resultat av kontrollen"

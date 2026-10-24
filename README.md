@@ -16,7 +16,7 @@ Digital egenkontroll för svets- och legoverkstäder. Verkstadspersonal registre
 | Skapa och ändra projekt | | ✓ | ✓ |
 | Exportera PDF | | ✓ | ✓ |
 | Läsa audit-logg | | ✓ | ✓ |
-| Användare, roller och företagsuppgifter, ta bort poster | | | ✓ |
+| Användare, roller, företagsuppgifter och formulärinställningar, ta bort poster | | | ✓ |
 
 Reglerna gäller i tre lager:
 
@@ -82,9 +82,11 @@ npx supabase db reset  # kör migrationen
 ## Tester
 
 ```bash
-npm test          # Vitest: validering, behörigheter, PDF-data och PDF-rendering
+npm test          # Vitest: validering, formulärinställningar, behörigheter, PDF-data och PDF-rendering
 npm run lint      # TypeScript-kontroll
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) kör samma kontroller plus `next build` på varje PR och push till `main`. Ett andra jobb kör alla migrationer och databastestet mot Postgres 16, med stand-ins för Supabase-schemana `auth` och `storage` i `supabase/tests/ci/`.
 
 Databastestet kontrollerar RLS, statusflöden, signaturer, audit-logg och lagringsisolering mellan två företag. Det körs i en transaktion som rullas tillbaka, så ingen data blir kvar:
 
@@ -126,12 +128,17 @@ scripts/seed.ts
   - `checked_by`, `checked_at` och `resolved_at` fylls i automatiskt.
 - **Signaturer går inte att ändra.** `user_id` och `signed_at` sätts från inloggad användare och serverns klocka. IP-adressen lagras bara som saltad hash.
 - **Filer:** en privat bucket `attachments` med sökvägar på formen `<company_id>/<project_id>/…`. Lagringspolicyerna ger bara åtkomst till det egna företagets mapp. Kolumnerna `photo_urls`, `logo_url` och `signature_image_url` innehåller sökvägar, och appen skapar signerade länkar som gäller en timme.
+- **Formulärinställningar** (`companies.form_settings`, admin under *Inställningar → Formulär*):
+  - Valfria fält kan göras obligatoriska per formulär, till exempel bilder på svetsprotokoll eller certifikatnummer på material. Kraven gäller i server actions.
+  - Förvalslistor för WPS, svetsmetoder och leverantörer visas som förslag i fälten.
+- **Utkast:** textfälten i formulären sparas lokalt i webbläsaren medan man skriver och återställs om sidan laddas om. De rensas när posten sparas och tas bort efter 7 dagar. Bilder och signatur sparas inte i utkastet.
 - **Bilder** komprimeras i webbläsaren till max 1600 px och JPEG-kvalitet 0,8 innan de laddas upp direkt till Storage.
 - **PDF:** byggs med `@react-pdf/renderer` på servern, utan Chromium, så det fungerar även serverless. Texten är sökbar. Varje export anropar `register_pdf_export()`, som kontrollerar behörigheten, loggar exporten och returnerar PDF:ens unika dokument-ID. ID:t står på varje sida och kan spåras i `audit_log`.
 
 ## Begränsningar i MVP
 
-- Formulärinställningar per företag (egna fält och obligatoriska fält) ingår inte. Formulären följer kraven i specifikationen.
+- Formulärinställningar omfattar obligatoriska fält och förval, inte helt egna fält.
+- Statusval i formulären (resultat, disposition) ingår inte i utkastet.
 - En bild som tas bort i formuläret innan posten sparas blir kvar i lagringen.
 - Inget offlineläge. Formulären kräver uppkoppling när de sparas.
 - Ingen e-post, betalning eller integration mot affärssystem.
