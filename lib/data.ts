@@ -1,0 +1,52 @@
+import 'server-only'
+import type { createClient } from './supabase/server'
+import type { AppUser, Company, Deviation, Material, Project, Signature, WeldReport } from './types'
+
+type Db = Awaited<ReturnType<typeof createClient>>
+
+export type ProjectBundle = {
+  company: Company
+  project: Project
+  materials: Material[]
+  weldReports: WeldReport[]
+  deviations: Deviation[]
+  signatures: Signature[]
+  users: AppUser[]
+}
+
+// Allt som hör till ett projekt, i ett svep. RLS avgör vad som syns.
+export async function getProjectBundle(db: Db, projectId: string): Promise<ProjectBundle | null> {
+  const { data: project } = await db.from('projects').select('*').eq('id', projectId).maybeSingle()
+  if (!project) return null
+
+  const [company, materials, weldReports, deviations, users] = await Promise.all([
+    db.from('companies').select('id, name, org_number, logo_url').eq('id', project.company_id).single(),
+    db.from('materials').select('*').eq('project_id', projectId).order('created_at'),
+    db.from('weld_reports').select('*').eq('project_id', projectId).order('created_at'),
+    db.from('deviations').select('*').eq('project_id', projectId).order('created_at'),
+    db.from('users').select('id, email, full_name, role, company_id').order('full_name'),
+  ])
+
+  const recordIds = [...(materials.data ?? []), ...(weldReports.data ?? []), ...(deviations.data ?? [])].map((r) => r.id)
+  const { data: signatures } = recordIds.length
+    ? await db.from('signatures').select('*').in('record_id', recordIds).order('signed_at')
+    : { data: [] }
+
+  return {
+    company: company.data as Company,
+    project: project as Project,
+    materials: (materials.data ?? []) as Material[],
+    weldReports: (weldReports.data ?? []) as WeldReport[],
+    deviations: (deviations.data ?? []) as Deviation[],
+    signatures: (signatures ?? []) as Signature[],
+    users: (users.data ?? []) as AppUser[],
+  }
+}
+
+// Kortlivade länkar till privata filer, en förfrågan för alla sökvägar.
+export async function signedUrls(db: Db, paths: string[], expiresIn = 3600) {
+  const unique = [...new Set(paths.filter(Boolean))]
+  if (!unique.length) return new Map<string, string>()
+  const { data } = await db.storage.from('attachments').createSignedUrls(unique, expiresIn)
+  return new Map((data ?? []).flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl] as const] : [])))
+}

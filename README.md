@@ -1,0 +1,138 @@
+# Svetskollen
+
+Digital egenkontroll för svets- och legoverkstäder. Verkstadspersonal registrerar material, svetsprotokoll och avvikelser från mobilen. Arbetsledare granskar och signerar. För varje projekt kan en sökbar, signerad PDF tas fram och skickas till slutkunden.
+
+**Stack:** Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · react-pdf · Zod · Vitest
+
+## Roller
+
+| | Svetsare | Arbetsledare | Admin |
+|---|:-:|:-:|:-:|
+| Registrera material, svets, avvikelse | ✓ | ✓ | ✓ |
+| Ändra egen post innan granskning | ✓ | ✓ | ✓ |
+| Godkänna poster (med signatur) | | ✓ | ✓ |
+| Driva avvikelse som ansvarig, lösa den (med signatur) | ✓ | ✓ | ✓ |
+| Stänga avvikelse | | ✓ | ✓ |
+| Skapa och ändra projekt | | ✓ | ✓ |
+| Exportera PDF | | ✓ | ✓ |
+| Läsa audit-logg | | ✓ | ✓ |
+| Användare, roller och företagsuppgifter, ta bort poster | | | ✓ |
+
+Reglerna gäller i tre lager:
+
+1. **UI:** användaren ser bara de alternativ som är tillåtna.
+2. **Server actions:** Zod-validering och kontroll av roll.
+3. **Databasen:** RLS och triggers. Lagret gäller även om någon anropar Supabase direkt med sin egen token.
+
+## Kom igång
+
+### 1. Supabase-projekt (EU)
+
+Skapa ett projekt på [supabase.com](https://supabase.com) i regionen **eu-north-1 (Stockholm)** eller **eu-central-1 (Frankfurt)**. Då lagras databas, autentisering och filer inom EU. Lägg också appen i en EU-region hos värden, till exempel Vercel `arn1` eller `fra1`.
+
+Kör migrationen med något av följande:
+
+```bash
+npx supabase link --project-ref <ref>
+npx supabase db push
+```
+
+…eller klistra in `supabase/migrations/20261024000000_init.sql` i SQL-editorn.
+
+Stäng av självregistrering under *Authentication → Providers → Email → Enable sign ups*. Konton skapas av admin i appen.
+
+### 2. Miljövariabler
+
+```bash
+cp .env.example .env.local
+```
+
+| Variabel | Beskrivning |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Projektets URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publik anon-/publishable-nyckel |
+| `SUPABASE_SERVICE_ROLE_KEY` | Hemlig. Används bara server-side för att skapa konton och i seed-skriptet |
+| `IP_HASH_SECRET` | Slumpsträng som saltar IP-hashen vid signering: `openssl rand -hex 32` |
+
+### 3. Installera, seeda och starta
+
+```bash
+npm install
+npm run seed     # demoföretag, 6 användare, 2 projekt med exempeldata
+npm run dev      # http://localhost:3000
+```
+
+Seed-skriptet skriver ut demokontona. Alla har lösenordet `Svetskollen-demo-2026`:
+
+| Roll | E-post |
+|---|---|
+| Admin | anna.admin@demo.example.com, erik.admin@demo.example.com |
+| Arbetsledare | sara.arbetsledare@demo.example.com, johan.arbetsledare@demo.example.com |
+| Svetsare | mikael.svetsare@demo.example.com, lina.svetsare@demo.example.com |
+
+### Lokalt utan molnprojekt
+
+Kräver Docker.
+
+```bash
+npx supabase start     # skriver ut lokal URL, anon key och service role key
+npx supabase db reset  # kör migrationen
+```
+
+## Tester
+
+```bash
+npm test          # Vitest: validering, behörigheter, PDF-data och PDF-rendering
+npm run lint      # TypeScript-kontroll
+```
+
+Databastestet kontrollerar RLS, statusflöden, signaturer, audit-logg och lagringsisolering mellan två företag. Det körs i en transaktion som rullas tillbaka, så ingen data blir kvar:
+
+```bash
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/rls_smoke.sql
+```
+
+Kör det mot en lokal eller tom databas. Det avbryts med `KONTROLL MISSLYCKADES: …` om en regel inte håller.
+
+## Arkitektur
+
+```
+app/
+  (app)/…            inloggade sidor: dashboard, projects, archive, settings/users
+  actions/           server actions – alla skrivningar
+  login/
+  …/pdf/download/    route handler som renderar PDF:en
+components/          UI, formulär, bildinmatning, signaturyta
+lib/
+  validation.ts      Zod-scheman (delas av klient och server)
+  permissions.ts     rollregler (speglar databasen)
+  pdf-data.ts        ren funktion: projektdata → PDF-innehåll
+  pdf/               react-pdf-dokumentet
+proxy.ts             sessionsförnyelse och inloggningskrav (Next 16:s ersättare för middleware)
+supabase/
+  migrations/        schema, RLS, triggers, lagringspolicyer
+  tests/             databastest
+scripts/seed.ts
+```
+
+### Designbeslut
+
+- **`company_id` på alla poster:** databasen fyller i det från projektet, så RLS-policyerna blir enkla jämförelser utan joins.
+- **Audit-logg i databasen:** triggers loggar varje insert, update och delete. Vid uppdatering sparas bara ändrade fält. Appen kan alltså inte glömma att logga, och klienter kan inte skriva i loggen.
+- **Statusregler i triggers:**
+  - Bara arbetsledare eller admin kan godkänna en post.
+  - En avvikelse går bara framåt: open → in_progress → resolved → closed.
+  - `resolved` och `closed` kräver åtgärd, ansvarig och en signatur på posten.
+  - `checked_by`, `checked_at` och `resolved_at` fylls i automatiskt.
+- **Signaturer går inte att ändra.** `user_id` och `signed_at` sätts från inloggad användare och serverns klocka. IP-adressen lagras bara som saltad hash.
+- **Filer:** en privat bucket `attachments` med sökvägar på formen `<company_id>/<project_id>/…`. Lagringspolicyerna ger bara åtkomst till det egna företagets mapp. Kolumnerna `photo_urls`, `logo_url` och `signature_image_url` innehåller sökvägar, och appen skapar signerade länkar som gäller en timme.
+- **Bilder** komprimeras i webbläsaren till max 1600 px och JPEG-kvalitet 0,8 innan de laddas upp direkt till Storage.
+- **PDF:** byggs med `@react-pdf/renderer` på servern, utan Chromium, så det fungerar även serverless. Texten är sökbar. Varje export anropar `register_pdf_export()`, som kontrollerar behörigheten, loggar exporten och returnerar PDF:ens unika dokument-ID. ID:t står på varje sida och kan spåras i `audit_log`.
+
+## Begränsningar i MVP
+
+- Formulärinställningar per företag (egna fält och obligatoriska fält) ingår inte. Formulären följer kraven i specifikationen.
+- En bild som tas bort i formuläret innan posten sparas blir kvar i lagringen.
+- Inget offlineläge. Formulären kräver uppkoppling när de sparas.
+- Ingen e-post, betalning eller integration mot affärssystem.
+- Inloggningsförsök begränsas av Supabase Auth, inte av appen.

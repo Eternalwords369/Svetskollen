@@ -356,8 +356,8 @@ begin
   if v_company is null or v_company is distinct from auth_company_id() then
     raise exception 'Projektet finns inte' using errcode = '42501';
   end if;
-  if auth_role() <> 'admin' then
-    raise exception 'Endast admin kan exportera PDF' using errcode = '42501';
+  if not is_manager() then
+    raise exception 'Endast arbetsledare eller admin kan exportera PDF' using errcode = '42501';
   end if;
   insert into audit_log (company_id, user_id, action, entity_type, entity_id, metadata)
   values (v_company, auth.uid(), 'pdf_export', 'projects', p_project_id, '{}')
