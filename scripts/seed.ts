@@ -1,0 +1,239 @@
+// Frödata: ett demoföretag, två användare per roll, två projekt med exempelposter.
+// Kör: npm run seed   (läser .env.local; kräver SUPABASE_SERVICE_ROLE_KEY)
+import { createClient } from '@supabase/supabase-js'
+import { deflateSync } from 'node:zlib'
+import { existsSync, readFileSync } from 'node:fs'
+
+for (const file of ['.env.local', '.env']) {
+  if (!existsSync(file)) continue
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
+  }
+}
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+if (!url || !key) throw new Error('Sätt NEXT_PUBLIC_SUPABASE_URL och SUPABASE_SERVICE_ROLE_KEY i .env.local')
+
+const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+const PASSWORD = 'Svetskollen-demo-2026'
+const COMPANY = 'Demo Svets & Smide AB'
+
+async function must<T>(p: PromiseLike<{ data: T; error: unknown }>, what: string): Promise<NonNullable<T>> {
+  const { data, error } = await p
+  if (error || data == null) throw new Error(`${what}: ${JSON.stringify(error)}`)
+  return data as NonNullable<T>
+}
+
+// --- Minimal PNG-kodare så att seed inte behöver bildfiler eller beroenden ---
+const crcTable = Array.from({ length: 256 }, (_, n) => {
+  let c = n
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+  return c >>> 0
+})
+const crc32 = (buf: Buffer) => {
+  let c = 0xffffffff
+  for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
+function png(w: number, h: number, pixel: (x: number, y: number) => [number, number, number, number]) {
+  const raw = Buffer.alloc((w * 4 + 1) * h)
+  for (let y = 0; y < h; y++) {
+    raw[y * (w * 4 + 1)] = 0
+    for (let x = 0; x < w; x++) raw.set(pixel(x, y), y * (w * 4 + 1) + 1 + x * 4)
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4)
+    len.writeUInt32BE(data.length)
+    const td = Buffer.concat([Buffer.from(type), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(td))
+    return Buffer.concat([len, td, crc])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(w, 0)
+  ihdr.writeUInt32BE(h, 4)
+  ihdr.set([8, 6, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
+// "Foto": stålgrå yta med diagonala slipspår.
+const photo = (seed: number) =>
+  png(480, 360, (x, y) => {
+    const v = 110 + ((x + y * 2 + seed * 37) % 40) + Math.round(30 * Math.sin((x - y) / (18 + seed)))
+    return [v, v + 4, v + 10, 255]
+  })
+
+// Signatur: en slingrande linje på transparent bakgrund.
+const signature = (seed: number) =>
+  png(300, 90, (x, y) => {
+    const curve = 45 + 22 * Math.sin(x / (14 + seed * 3)) * Math.cos(x / 40)
+    return Math.abs(y - curve) < 1.6 ? [23, 25, 28, 255] : [0, 0, 0, 0]
+  })
+
+const logo = png(360, 90, (x, y) => {
+  const inBar = y > 30 && y < 60 && x > 20 && x < 340
+  const notch = (x - 20) % 50 < 8
+  return inBar && !notch ? [194, 65, 12, 255] : [0, 0, 0, 0]
+})
+
+async function upload(path: string, data: Buffer) {
+  const { error } = await db.storage.from('attachments').upload(path, data, { contentType: 'image/png', upsert: true })
+  if (error) throw new Error(`Uppladdning ${path}: ${error.message}`)
+  return path
+}
+
+async function main() {
+  const { data: existing } = await db.from('companies').select('id').eq('name', COMPANY).maybeSingle()
+  if (existing) {
+    console.log(`"${COMPANY}" finns redan – inget att göra. Återställ databasen för att seeda om.`)
+    return
+  }
+
+  const company = await must(
+    db.from('companies').insert({ name: COMPANY, org_number: '556677-8899' }).select('id').single(),
+    'Företag',
+  )
+  const cid = company.id
+  await db.from('companies').update({ logo_url: await upload(`${cid}/logo/logo.png`, logo) }).eq('id', cid)
+
+  const people = [
+    ['anna.admin@demo.example.com', 'Anna Lindqvist', 'admin'],
+    ['erik.admin@demo.example.com', 'Erik Holm', 'admin'],
+    ['sara.arbetsledare@demo.example.com', 'Sara Berg', 'supervisor'],
+    ['johan.arbetsledare@demo.example.com', 'Johan Ek', 'supervisor'],
+    ['mikael.svetsare@demo.example.com', 'Mikael Nyström', 'welder'],
+    ['lina.svetsare@demo.example.com', 'Lina Sandberg', 'welder'],
+  ] as const
+  const ids: Record<string, string> = {}
+  for (const [email, full_name, role] of people) {
+    const { data, error } = await db.auth.admin.createUser({ email, password: PASSWORD, email_confirm: true })
+    if (error || !data.user) throw new Error(`Konto ${email}: ${error?.message}`)
+    await must(db.from('users').insert({ id: data.user.id, email, full_name, role, company_id: cid }).select('id').single(), email)
+    ids[email.split('@')[0]] = data.user.id
+  }
+  const anna = ids['anna.admin'], sara = ids['sara.arbetsledare'], johan = ids['johan.arbetsledare']
+  const mikael = ids['mikael.svetsare'], lina = ids['lina.svetsare']
+
+  const [p1, p2] = await must(
+    db
+      .from('projects')
+      .insert([
+        { company_id: cid, project_number: '26-104', customer_name: 'Nordbygg Entreprenad AB', title: 'Trapphus och räcken, kv. Glödlampan', created_by: anna },
+        { company_id: cid, project_number: '26-117', customer_name: 'Mälardalens Lyft AB', title: 'Lyftok 5 t enligt ritning L-220', created_by: sara },
+      ])
+      .select('id'),
+    'Projekt',
+  )
+
+  const folder = (p: string) => `${cid}/${p}`
+  const sign = async (record_type: string, record_id: string, user_id: string, n: number, signed_at: string) =>
+    must(
+      db
+        .from('signatures')
+        .insert({
+          company_id: cid,
+          record_type,
+          record_id,
+          user_id,
+          signed_at,
+          signature_image_url: await upload(`${cid}/signatures/seed-${record_id}-${n}.png`, signature(n)),
+        })
+        .select('id')
+        .single(),
+      'Signatur',
+    )
+
+  // Material
+  const mat = async (project: string, n: number, row: Record<string, unknown>) =>
+    must(
+      db
+        .from('materials')
+        .insert({ project_id: project, photo_urls: [await upload(`${folder(project)}/seed-m${n}.png`, photo(n))], ...row })
+        .select('id')
+        .single(),
+      'Material',
+    )
+  const m1 = await mat(p1.id, 1, {
+    supplier: 'Stålcentrum Västerås', delivery_date: '2026-10-05', material_type: 'Plåt', dimension: '8 × 1500 × 3000',
+    grade: 'S355J2+N', charge_number: '7731840', certificate_type: '3.1', certificate_number: 'SC-26-55120',
+    status: 'approved', created_by: mikael, checked_by: sara, checked_at: '2026-10-05T10:12:00Z',
+  })
+  await sign('material', m1.id, sara, 1, '2026-10-05T10:12:00Z')
+  const m2 = await mat(p1.id, 2, {
+    supplier: 'Stålcentrum Västerås', delivery_date: '2026-10-05', material_type: 'VKR-rör', dimension: '60 × 60 × 4',
+    grade: 'S355J2H', charge_number: '7729913', certificate_type: '2.2', status: 'deviation', created_by: mikael,
+    checked_by: mikael, checked_at: '2026-10-05T10:30:00Z', notes: 'Följesedel anger 3.1, levererat intyg är 2.2.',
+  })
+  await mat(p2.id, 3, {
+    supplier: 'Tibnor Eskilstuna', delivery_date: '2026-10-20', material_type: 'Plattstång', dimension: '20 × 120',
+    grade: 'S355J2', charge_number: 'H44120', certificate_type: '3.1', certificate_number: 'TB-889201', created_by: lina,
+  })
+
+  // Svetsprotokoll
+  const weld = async (project: string, n: number, row: Record<string, unknown>) =>
+    must(
+      db
+        .from('weld_reports')
+        .insert({ project_id: project, photo_urls: [await upload(`${folder(project)}/seed-w${n}.png`, photo(n + 3))], ...row })
+        .select('id')
+        .single(),
+      'Svetsprotokoll',
+    )
+  const w1 = await weld(p1.id, 1, {
+    drawing_position: 'R-102 pos 4', wps_reference: 'WPS-135-03', welder_id: mikael, welder_certificate: 'EN ISO 9606-1 135 P FW',
+    base_material: 'S355J2+N', filler_material: 'G3Si1 Ø1,2', welding_method: '135 MAG', weld_date: '2026-10-08',
+    visual_inspection_result: 'Utan anmärkning, EN ISO 5817 nivå C', status: 'approved', created_by: mikael,
+    checked_by: johan, checked_at: '2026-10-09T07:40:00Z',
+  })
+  await sign('weld_report', w1.id, johan, 2, '2026-10-09T07:40:00Z')
+  const w2 = await weld(p1.id, 2, {
+    drawing_position: 'R-104 pos 11', wps_reference: 'WPS-135-03', welder_id: lina, base_material: 'S355J2H',
+    filler_material: 'G3Si1 Ø1,0', welding_method: '135 MAG', weld_date: '2026-10-09',
+    visual_inspection_result: 'Porer i kälsvets, ca 30 mm', status: 'rework', created_by: lina,
+    checked_by: sara, checked_at: '2026-10-09T14:05:00Z',
+  })
+  await weld(p2.id, 3, {
+    drawing_position: 'L-220 pos 2', wps_reference: 'WPS-141-01', welder_id: lina, welder_certificate: 'EN ISO 9606-1 141 P BW',
+    base_material: 'S355J2', filler_material: 'W3Si1 Ø2,4', welding_method: '141 TIG', weld_date: '2026-10-21',
+    visual_inspection_result: 'Utan anmärkning', created_by: lina,
+  })
+
+  // Avvikelser: en stängd med full historik, en pågående, en öppen.
+  const dev = async (row: Record<string, unknown>) =>
+    must(db.from('deviations').insert({ status: 'open', ...row }).select('id').single(), 'Avvikelse')
+  const d1 = await dev({
+    project_id: p1.id, material_id: m2.id, type: 'documentation', disposition: 'contact_customer', created_by: mikael,
+    description: 'Intyg 2.2 levererat för VKR 60×60×4, beställt 3.1 enligt kundens krav.', created_at: '2026-10-05T10:35:00Z',
+  })
+  await sign('deviation', d1.id, sara, 3, '2026-10-07T09:00:00Z')
+  await must(
+    db.from('deviations').update({ status: 'resolved', action: 'Kund godkände 2.2 skriftligt 2026-10-06. Nytt 3.1-intyg begärt för kommande leveranser.', responsible_user_id: sara }).eq('id', d1.id).select('id'),
+    'Avvikelse åtgärdad',
+  )
+  await must(db.from('deviations').update({ status: 'closed' }).eq('id', d1.id).select('id'), 'Avvikelse stängd')
+  const d2 = await dev({
+    project_id: p1.id, weld_report_id: w2.id, type: 'weld', disposition: 'repair', created_by: sara,
+    description: 'Porer i kälsvets R-104 pos 11, ca 30 mm.', action: 'Slipa ur och svetsa om, ny visuell kontroll.',
+    responsible_user_id: lina, photo_urls: [await upload(`${folder(p1.id)}/seed-d1.png`, photo(9))],
+  })
+  await must(db.from('deviations').update({ status: 'in_progress' }).eq('id', d2.id).select('id'), 'Avvikelse pågår')
+  await dev({
+    project_id: p2.id, type: 'dimension', disposition: 'repair', created_by: lina,
+    description: 'Hålbild i ok förskjuten 2 mm mot ritning L-220.',
+  })
+
+  console.log(`\nKlart! ${COMPANY} är skapat.\nLösenord för alla demokonton: ${PASSWORD}\n`)
+  for (const [email, name, role] of people) console.log(`  ${role.padEnd(10)} ${email.padEnd(38)} ${name}`)
+}
+
+main().catch((e) => {
+  console.error(e instanceof Error ? e.message : e)
+  process.exit(1)
+})

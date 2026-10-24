@@ -1,0 +1,28 @@
+# Lokal utveckling med `npx supabase start`. Övriga inställningar använder CLI:ns standardvärden.
+project_id = "svetskollen"
+
+[api]
+port = 54321
+schemas = ["public", "storage"]
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = false # Frödata skapas med `npm run seed` (behöver Auth-API:t).
+
+[studio]
+port = 54323
+
+[storage]
+file_size_limit = "5MiB"
+
+[auth]
+site_url = "http://localhost:3000"
+# Konton skapas av admin i appen – ingen självregistrering.
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+enable_confirmations = false

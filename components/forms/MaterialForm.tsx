@@ -1,0 +1,88 @@
+'use client'
+
+import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createMaterial } from '@/app/actions/records'
+import { PhotoInput } from '@/components/PhotoInput'
+import { SignaturePad, type SignatureHandle } from '@/components/SignaturePad'
+import { Button, Field, FormMessage } from '@/components/ui'
+import { certificateTypeLabel, statusLabel } from '@/lib/labels'
+import { materialStatusesFor, requiresSignature } from '@/lib/permissions'
+import { CERTIFICATE_TYPES, type Role } from '@/lib/types'
+import { SelectField, StatusChoice, TextArea, TextField } from './fields'
+import { formValues, today, useSubmit } from './use-submit'
+
+export function MaterialForm({ projectId, companyId, role }: { projectId: string; companyId: string; role: Role }) {
+  const router = useRouter()
+  const { pending, errors, message, submit } = useSubmit()
+  const [photos, setPhotos] = useState<string[]>([])
+  const [uploading, setUploading] = useState(false)
+  const [status, setStatus] = useState('pending')
+  const signature = useRef<SignatureHandle>(null)
+
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const values = formValues(e.currentTarget)
+    submit(
+      async () => {
+        const signature_path = requiresSignature(status) ? await signature.current?.upload(companyId) : null
+        return createMaterial({ ...values, project_id: projectId, status, photo_urls: photos, signature_path })
+      },
+      (r) =>
+        router.push(
+          status === 'deviation'
+            ? `/projects/${projectId}/deviations/new?material_id=${r.id}`
+            : `/projects/${projectId}?saved=material`,
+        ),
+    )
+  }
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="space-y-5">
+      <FormMessage message={message} />
+      <TextField name="supplier" label="Leverantör" required error={errors.supplier} autoComplete="organization" />
+      <div className="grid gap-5 sm:grid-cols-2">
+        <TextField name="delivery_date" label="Leveransdatum" type="date" required defaultValue={today()} error={errors.delivery_date} />
+        <TextField name="material_type" label="Materialtyp" required placeholder="t.ex. Plåt, Rör, HEA" error={errors.material_type} />
+        <TextField name="grade" label="Kvalitet" required placeholder="t.ex. S355J2+N" error={errors.grade} />
+        <TextField name="dimension" label="Dimension" placeholder="t.ex. 10 × 2000 × 6000" error={errors.dimension} />
+        <TextField name="charge_number" label="Chargenummer" required error={errors.charge_number} />
+        <SelectField
+          name="certificate_type"
+          label="Certifikattyp (EN 10204)"
+          required
+          placeholder="Välj…"
+          defaultValue="3.1"
+          options={CERTIFICATE_TYPES.map((t) => [t, certificateTypeLabel[t]])}
+          error={errors.certificate_type}
+        />
+        <TextField name="certificate_number" label="Certifikatnummer" error={errors.certificate_number} />
+      </div>
+      <Field name="photo_urls" label="Foto på märkning eller certifikat" required error={errors.photo_urls}>
+        <PhotoInput
+          folder={`${companyId}/${projectId}`}
+          onChange={setPhotos}
+          onBusyChange={setUploading}
+          invalid={!!errors.photo_urls}
+        />
+      </Field>
+      <TextArea name="notes" label="Anteckningar" error={errors.notes} />
+      <StatusChoice
+        name="status"
+        label="Resultat av kontrollen"
+        value={status}
+        onChange={setStatus}
+        options={materialStatusesFor(role).map((s) => [s, statusLabel[s]])}
+        error={errors.status}
+      />
+      {requiresSignature(status) && (
+        <Field name="signature" label="Signatur" required error={errors.signature_path}>
+          <SignaturePad ref={signature} name="signature" invalid={!!errors.signature_path} />
+        </Field>
+      )}
+      <Button type="submit" disabled={pending || uploading} className="w-full">
+        {uploading ? 'Väntar på bilder…' : pending ? 'Sparar…' : 'Spara materialkontroll'}
+      </Button>
+    </form>
+  )
+}

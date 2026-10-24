@@ -114,7 +114,7 @@ select pg_temp.check((select status from deviations where id = '0000000a-0000-00
 insert into projects (company_id, project_number, customer_name, title) values ('0000000a-0000-0000-0000-000000000000', 'A-3', 'Kund C', 'Trappa');
 select pg_temp.check((select count(*) from audit_log) > 5, 'arbetsledare läser audit_log');
 select pg_temp.check((select count(*) from audit_log where action = 'update' and entity_type = 'deviations') >= 4, 'uppdateringar loggas');
-select pg_temp.fails($$select register_pdf_export('0000000a-0000-0000-0000-00000000000a')$$);
+select pg_temp.check(register_pdf_export('0000000a-0000-0000-0000-00000000000a') is not null, 'arbetsledare exporterar PDF');
 
 -- === Admin A ===
 select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
@@ -131,6 +131,17 @@ select pg_temp.check((select count(*) from users) = 1, 'företag B ser bara egna
 
 reset role;
 select pg_temp.check((select role from users where id = '00000000-0000-0000-0000-0000000000a1') = 'admin', 'B kan inte ändra A:s användare');
+
+-- === Service role (seed): auth.uid() saknas, angivna värden gäller ===
+select set_config('request.jwt.claim.sub', '', true);
+insert into materials (id, project_id, supplier, delivery_date, material_type, grade, charge_number, certificate_type, photo_urls, status, checked_by, checked_at, created_by)
+values ('0000000a-0000-0000-0000-0000000000e9', '0000000a-0000-0000-0000-00000000000b', 'S', '2026-10-01', 'P', 'G', 'C', '3.1', '{x.jpg}', 'approved',
+        '00000000-0000-0000-0000-0000000000a2', '2026-10-02T10:00:00Z', '00000000-0000-0000-0000-0000000000a3');
+select pg_temp.check((select checked_by = '00000000-0000-0000-0000-0000000000a2' and checked_at = '2026-10-02T10:00:00Z' from materials where id = '0000000a-0000-0000-0000-0000000000e9'), 'seed behåller checked_by/checked_at');
+insert into signatures (record_type, record_id, user_id, signed_at, signature_image_url)
+values ('material', '0000000a-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-0000000000a2', '2026-10-02T10:00:00Z', 'a/signatures/x.png');
+select pg_temp.check((select user_id = '00000000-0000-0000-0000-0000000000a2' and signed_at = '2026-10-02T10:00:00Z' from signatures where record_id = '0000000a-0000-0000-0000-0000000000e9'), 'seed behåller signerare och tid');
+select pg_temp.check((select user_id is null from audit_log where entity_id = '0000000a-0000-0000-0000-0000000000e9' and action = 'insert'), 'seed loggas utan användare');
 
 select 'ALLA KONTROLLER OK' as resultat;
 rollback;
