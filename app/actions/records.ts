@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { assertUser } from '@/lib/auth'
 import { dbError, guard, insertSignature } from '@/lib/action-utils'
 import { canUpdateRecord, materialStatusesFor, nextDeviationStatuses, weldStatusesFor } from '@/lib/permissions'
+import { getFormSettings } from '@/lib/data'
+import { missingRequired, type FormKey } from '@/lib/form-settings'
 import { createClient } from '@/lib/supabase/server'
 import {
   deviationSchema,
@@ -24,6 +26,17 @@ function refresh(projectId: string) {
   revalidatePath('/dashboard')
 }
 
+// Företagets egna krav utöver specifikationens obligatoriska fält.
+async function companyRequirements(
+  db: Awaited<ReturnType<typeof createClient>>,
+  user: AppUser,
+  form: FormKey,
+  data: Record<string, unknown>,
+): Promise<ActionResult | null> {
+  const errors = missingRequired(form, data, await getFormSettings(db, user.company_id))
+  return Object.keys(errors).length ? { ok: false, message: 'Kontrollera de markerade fälten', errors } : null
+}
+
 function filesOk(user: AppUser, projectId: string, photos: string[], signature: string | null) {
   return photosBelongTo(photos, user.company_id, projectId) && signatureBelongsTo(signature, user.company_id)
 }
@@ -39,6 +52,8 @@ export async function createMaterial(input: unknown): Promise<ActionResult> {
     if (!filesOk(user, row.project_id, row.photo_urls, signature_path)) return badFiles
 
     const db = await createClient()
+    const invalid = await companyRequirements(db, user, 'material', row)
+    if (invalid) return invalid
     const { data, error } = await db.from('materials').insert({ ...row, created_by: user.id }).select('id').single()
     if (error) return dbError(error)
     if (signature_path) {
@@ -61,6 +76,8 @@ export async function createWeldReport(input: unknown): Promise<ActionResult> {
     if (!filesOk(user, row.project_id, row.photo_urls, signature_path)) return badFiles
 
     const db = await createClient()
+    const invalid = await companyRequirements(db, user, 'weld_report', row)
+    if (invalid) return invalid
     const { data, error } = await db.from('weld_reports').insert({ ...row, created_by: user.id }).select('id').single()
     if (error) return dbError(error)
     if (signature_path) {
@@ -81,6 +98,8 @@ export async function createDeviation(input: unknown): Promise<ActionResult> {
     if (!filesOk(user, row.project_id, row.photo_urls, null)) return badFiles
 
     const db = await createClient()
+    const invalid = await companyRequirements(db, user, 'deviation', row)
+    if (invalid) return invalid
     const { data, error } = await db
       .from('deviations')
       .insert({ ...row, status: 'open', created_by: user.id })

@@ -5,6 +5,7 @@ import { assertUser } from '@/lib/auth'
 import { dbError, guard } from '@/lib/action-utils'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { formSettingsSchema, readFormSettings } from '@/lib/form-settings'
 import { companySchema, createUserSchema, parse, updateRoleSchema } from '@/lib/validation'
 import type { ActionResult } from '@/lib/types'
 
@@ -63,6 +64,22 @@ export async function updateCompany(input: unknown): Promise<ActionResult> {
       return { ok: false, message: 'Ogiltig logotyp – ladda upp igen' }
     const db = await createClient()
     const { error } = await db.from('companies').update(parsed.data).eq('id', admin.company_id)
+    if (error) return dbError(error)
+    revalidatePath('/', 'layout')
+    return { ok: true }
+  })
+}
+
+export async function updateFormSettings(input: unknown): Promise<ActionResult> {
+  return guard(async () => {
+    const admin = await assertUser(['admin'])
+    const parsed = parse(formSettingsSchema, input)
+    if (parsed.error) return parsed.error
+    const db = await createClient()
+    const { error } = await db
+      .from('companies')
+      .update({ form_settings: readFormSettings(parsed.data) })
+      .eq('id', admin.company_id)
     if (error) return dbError(error)
     revalidatePath('/', 'layout')
     return { ok: true }

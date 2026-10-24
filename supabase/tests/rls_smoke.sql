@@ -100,6 +100,10 @@ insert into storage.objects (bucket_id, name) values ('attachments', '0000000a-0
 update users set role = 'admin' where id = '00000000-0000-0000-0000-0000000000a3';
 select pg_temp.check((select role from users where id = '00000000-0000-0000-0000-0000000000a3') = 'welder', 'svetsare kan inte ge sig själv admin');
 
+-- Svetsare kan inte ändra formulärinställningar.
+update companies set form_settings = '{"required": {"material": ["notes"]}}';
+select pg_temp.check((select form_settings = '{}' from companies where id = '0000000a-0000-0000-0000-000000000000'), 'svetsare kan inte ändra formulärinställningar');
+
 -- Svetsare 2 kan inte ändra någon annans post.
 select pg_temp.login('00000000-0000-0000-0000-0000000000a4');
 update weld_reports set notes = 'hack' where id = '0000000a-0000-0000-0000-0000000000f2';
@@ -119,6 +123,9 @@ select pg_temp.check(register_pdf_export('0000000a-0000-0000-0000-00000000000a')
 -- === Admin A ===
 select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
 select pg_temp.check(register_pdf_export('0000000a-0000-0000-0000-00000000000a') is not null, 'admin exporterar PDF');
+update companies set form_settings = '{"required": {"material": ["notes"]}}' where id = '0000000a-0000-0000-0000-000000000000';
+select pg_temp.check((select form_settings -> 'required' -> 'material' ->> 0 = 'notes' from companies where id = '0000000a-0000-0000-0000-000000000000'), 'admin ändrar formulärinställningar');
+select pg_temp.fails($$update companies set form_settings = '[]' where id = '0000000a-0000-0000-0000-000000000000'$$);
 
 -- === Admin B (annat företag) ===
 select pg_temp.login('00000000-0000-0000-0000-0000000000b1');
