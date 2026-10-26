@@ -149,14 +149,14 @@ scripts/seed.ts
 - **Bilder** komprimeras i webbläsaren till max 1600 px och JPEG-kvalitet 0,8 innan de laddas upp direkt till Storage.
 - **PDF:** byggs med `@react-pdf/renderer` på servern, utan Chromium, så det fungerar även serverless. Texten är sökbar. Varje export anropar `register_pdf_export()`, som kontrollerar behörigheten, loggar exporten och returnerar PDF:ens unika dokument-ID. ID:t står på varje sida och kan spåras i `audit_log`.
 
-## Produktion på svetskollen.se
+## Produktion: app.svetskollen.se
 
-Domänen ligger hos Loopia och pekar i dag på Loopias parkeringssida. Med Vercel som värd:
+Hemsidan och appen är separata. Hemsidan ligger på `svetskollen.se` (eget projekt, inte i det här repot). Appen ligger på `app.svetskollen.se`. Domänen finns hos Loopia och pekar i dag på Loopias parkeringssida. Med Vercel som värd för appen:
 
-1. **Vercel:** importera repot, välj region `arn1` (Stockholm) och lägg in miljövariablerna från `.env.example`. Sätt `NEXT_PUBLIC_SITE_URL=https://svetskollen.se` och ett nytt `IP_HASH_SECRET` (`openssl rand -hex 32`). `ALLOW_LOCAL_SEED` ska inte finnas.
-2. **Domän:** lägg till `svetskollen.se` och `www.svetskollen.se` under *Settings → Domains*. Låt `www` omdirigera till `svetskollen.se`.
-3. **DNS hos Loopia** (*Loopia Customer Zone → DNS-editor*): ta bort parkeringens A-poster och lägg in de poster Vercel visar, normalt `A @ 76.76.21.21` och `CNAME www cname.vercel-dns.com`.
-4. **Supabase** (*Authentication → URL Configuration*): Site URL `https://svetskollen.se`, Redirect URLs `https://svetskollen.se/**`.
+1. **Vercel:** importera repot som ett eget projekt, välj region `arn1` (Stockholm) och lägg in miljövariablerna från `.env.example`. Sätt `NEXT_PUBLIC_SITE_URL=https://app.svetskollen.se` och ett nytt `IP_HASH_SECRET` (`openssl rand -hex 32`). `ALLOW_LOCAL_SEED` ska inte finnas.
+2. **Domän:** lägg till `app.svetskollen.se` under *Settings → Domains*.
+3. **DNS hos Loopia** (*Loopia Customer Zone → DNS-editor*): lägg till `CNAME app` med det värde Vercel visar, normalt `cname.vercel-dns.com`. Rotdomänen och `www` lämnas till hemsidan.
+4. **Supabase** (*Authentication → URL Configuration*): Site URL `https://app.svetskollen.se`, Redirect URLs `https://app.svetskollen.se/**`.
 5. **E-post (senare):** för självservice av lösenord via e-post behövs SMTP under *Authentication → SMTP Settings*, med SPF och DKIM för domänen i Loopias DNS. Tills dess byter admin lösenord i appen.
 
 Gå sedan igenom `PRODUCTION-READINESS-CHECKLIST.md`.
