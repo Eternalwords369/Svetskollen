@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { assertUser } from '@/lib/auth'
-import { dbError, guard, insertSignature, ipHash } from '@/lib/action-utils'
+import { dbError, guard, ipHash } from '@/lib/action-utils'
 import { canUpdateRecord, materialStatusesFor, nextDeviationStatuses, weldStatusesFor } from '@/lib/permissions'
 import { getFormSettings } from '@/lib/data'
 import { missingRequired, type FormKey } from '@/lib/form-settings'
@@ -46,6 +46,26 @@ function filesOk(user: AppUser, projectId: string, photos: string[], signature: 
   return photosBelongTo(photos, user.company_id, projectId) && signatureBelongsTo(signature, user.company_id)
 }
 
+// Databasen godkänner bara med signatur i samma transaktion, via review_inspection_atomic.
+async function review(
+  db: Awaited<ReturnType<typeof createClient>>,
+  recordType: 'material' | 'weld_report',
+  recordId: string,
+  status: string,
+  notes: string | null,
+  signaturePath: string | null,
+) {
+  const { error } = await db.rpc('review_inspection_atomic', {
+    p_record_type: recordType,
+    p_record_id: recordId,
+    p_status: status,
+    p_notes: notes,
+    p_signature_image_url: signaturePath,
+    p_ip_hash: signaturePath ? await ipHash() : null,
+  })
+  return error
+}
+
 export async function createMaterial(input: unknown): Promise<ActionResult> {
   return guard(async () => {
     const user = await assertUser()
@@ -61,12 +81,22 @@ export async function createMaterial(input: unknown): Promise<ActionResult> {
     const invalid = await companyRequirements(db, user, 'material', row)
     if (invalid) return invalid
 
-    const { data, error } = await db.from('materials').insert({ ...row, created_by: user.id }).select('id').single()
+    // En ny post sparas alltid ogranskad; ett godkännande görs sedan med signatur.
+    const approve = row.status === 'approved'
+    const { data, error } = await db
+      .from('materials')
+      .insert({ ...row, status: approve ? 'pending' : row.status, created_by: user.id })
+      .select('id')
+      .single()
     if (error) return dbError(error)
 
-    if (signature_path) {
-      const sigError = await insertSignature(db, 'material', data.id, signature_path)
-      if (sigError) return dbError(sigError)
+    if (approve) {
+      const reviewError = await review(db, 'material', data.id, 'approved', null, signature_path)
+      if (reviewError) {
+        refresh(row.project_id)
+        const failed = dbError(reviewError)
+        return failed.ok ? failed : { ok: false, message: `Posten sparades men kunde inte godkännas. ${failed.message}` }
+      }
     }
 
     refresh(row.project_id)
@@ -89,12 +119,22 @@ export async function createWeldReport(input: unknown): Promise<ActionResult> {
     const invalid = await companyRequirements(db, user, 'weld_report', row)
     if (invalid) return invalid
 
-    const { data, error } = await db.from('weld_reports').insert({ ...row, created_by: user.id }).select('id').single()
+    // En ny post sparas alltid ogranskad; ett godkännande görs sedan med signatur.
+    const approve = row.status === 'approved'
+    const { data, error } = await db
+      .from('weld_reports')
+      .insert({ ...row, status: approve ? 'pending' : row.status, created_by: user.id })
+      .select('id')
+      .single()
     if (error) return dbError(error)
 
-    if (signature_path) {
-      const sigError = await insertSignature(db, 'weld_report', data.id, signature_path)
-      if (sigError) return dbError(sigError)
+    if (approve) {
+      const reviewError = await review(db, 'weld_report', data.id, 'approved', null, signature_path)
+      if (reviewError) {
+        refresh(row.project_id)
+        const failed = dbError(reviewError)
+        return failed.ok ? failed : { ok: false, message: `Posten sparades men kunde inte godkännas. ${failed.message}` }
+      }
     }
 
     refresh(row.project_id)
@@ -141,17 +181,11 @@ export async function reviewRecord(input: unknown): Promise<ActionResult> {
 
     const db = await createClient()
     const table = record_type === 'material' ? 'materials' : 'weld_reports'
-    const { data: current } = await db.from(table).select('id, project_id, notes').eq('id', record_id).single()
+    const { data: current } = await db.from(table).select('id, project_id').eq('id', record_id).single()
     if (!current) return { ok: false, message: 'Posten hittades inte' }
 
-    // Signera först: en signatur utan statusbyte är ofarlig, ett godkännande utan signatur är det inte.
-    if (signature_path) {
-      const sigError = await insertSignature(db, record_type, record_id, signature_path)
-      if (sigError) return dbError(sigError)
-    }
-
-    const mergedNotes = notes ? [current.notes, notes].filter(Boolean).join('\n') : current.notes
-    const { error } = await db.from(table).update({ status, notes: mergedNotes }).eq('id', record_id)
+    // Signatur, statusbyte och kommentar sparas i en transaktion.
+    const error = await review(db, record_type, record_id, status, notes, signature_path)
     if (error) return dbError(error)
 
     refresh(current.project_id)
@@ -177,19 +211,15 @@ export async function updateDeviationStatus(input: unknown): Promise<ActionResul
     if (!nextDeviationStatuses(deviation.status, user.role).includes(status))
       return { ok: false, message: 'Statusbytet är inte tillåtet', errors: { status: 'Ej tillåten status' } }
 
-    if (signature_path) {
-      const sigError = await insertSignature(db, 'deviation', id, signature_path)
-      if (sigError) return dbError(sigError)
-    }
-
-    const { error } = await db
-      .from('deviations')
-      .update({
-        status,
-        action: action ?? deviation.action,
-        responsible_user_id: responsible_user_id ?? deviation.responsible_user_id,
-      })
-      .eq('id', id)
+    // Signatur och statusbyte sparas i en transaktion.
+    const { error } = await db.rpc('update_deviation_status_atomic', {
+      p_id: id,
+      p_status: status,
+      p_action: action,
+      p_responsible_user_id: responsible_user_id,
+      p_signature_image_url: signature_path,
+      p_ip_hash: signature_path ? await ipHash() : null,
+    })
     if (error) return dbError(error)
 
     refresh(deviation.project_id)

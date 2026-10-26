@@ -81,16 +81,20 @@ update deviations set action = 'Nytt certifikat från leverantör' where id = '0
 select pg_temp.fails($$update deviations set status = 'resolved' where id = '0000000a-0000-0000-0000-0000000000d1'$$); -- saknar signatur
 select pg_temp.fails($$update deviations set responsible_user_id = '00000000-0000-0000-0000-0000000000b1' where id = '0000000a-0000-0000-0000-0000000000d1'$$);
 
-insert into signatures (record_type, record_id, signature_image_url, user_id)
-values ('deviation', '0000000a-0000-0000-0000-0000000000d1', 'a/signatures/s.png', '00000000-0000-0000-0000-0000000000a1'); -- försök förfalska
-select pg_temp.check((select user_id from signatures limit 1) = '00000000-0000-0000-0000-0000000000a3', 'signatur kan inte förfalskas');
+-- Signaturer skrivs bara via RPC, aldrig direkt.
+select pg_temp.fails($$insert into signatures (record_type, record_id, signature_image_url) values ('deviation', '0000000a-0000-0000-0000-0000000000d1', '0000000a-0000-0000-0000-000000000000/signatures/direkt.png')$$);
+-- Signaturbild i fel mapp nekas.
+select pg_temp.fails($$select update_deviation_status_atomic('0000000a-0000-0000-0000-0000000000d1', 'resolved', null, null, '0000000b-0000-0000-0000-000000000000/signatures/s.png')$$);
+select pg_temp.fails($$select update_deviation_status_atomic('0000000a-0000-0000-0000-0000000000d1', 'resolved', null, null, null)$$); -- saknar signatur
+select update_deviation_status_atomic('0000000a-0000-0000-0000-0000000000d1', 'resolved', null, null, '0000000a-0000-0000-0000-000000000000/signatures/s.png');
+select pg_temp.check((select user_id from signatures limit 1) = '00000000-0000-0000-0000-0000000000a3', 'signaturen tillhör inloggad användare');
 update signatures set signed_at = '2000-01-01';
 select pg_temp.check((select count(*) from signatures where signed_at < now() - interval '1 day') = 0, 'signatur oförändrad');
-
-update deviations set status = 'resolved' where id = '0000000a-0000-0000-0000-0000000000d1';
 select pg_temp.check((select resolved_at is not null from deviations where id = '0000000a-0000-0000-0000-0000000000d1'), 'resolved_at sätts');
 select pg_temp.fails($$update deviations set status = 'closed' where id = '0000000a-0000-0000-0000-0000000000d1'$$);
 select pg_temp.fails($$update deviations set status = 'in_progress' where id = '0000000a-0000-0000-0000-0000000000d1'$$);
+select pg_temp.fails($$update deviations set description = 'Omskriven' where id = '0000000a-0000-0000-0000-0000000000d1'$$);
+select pg_temp.check((select description from deviations where id = '0000000a-0000-0000-0000-0000000000d1') = 'Fel charge', 'löst avvikelse är låst');
 
 select pg_temp.check((select count(*) from audit_log) = 0, 'svetsare kan inte läsa audit_log');
 select pg_temp.fails($$insert into audit_log (action, entity_type) values ('x', 'y')$$);
@@ -111,17 +115,39 @@ select pg_temp.check((select notes from weld_reports where id = '0000000a-0000-0
 
 -- === Arbetsledare A ===
 select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
-update weld_reports set status = 'approved' where id = '0000000a-0000-0000-0000-0000000000f2';
+select pg_temp.fails($$update weld_reports set status = 'approved' where id = '0000000a-0000-0000-0000-0000000000f2'$$); -- utan signatur
+select pg_temp.fails($$select review_inspection_atomic('weld_report', '0000000a-0000-0000-0000-0000000000f2', 'approved', null, null)$$);
+select review_inspection_atomic('weld_report', '0000000a-0000-0000-0000-0000000000f2', 'approved', 'Utan anmärkning', '0000000a-0000-0000-0000-000000000000/signatures/w.png');
 select pg_temp.check((select checked_by from weld_reports where id = '0000000a-0000-0000-0000-0000000000f2') = '00000000-0000-0000-0000-0000000000a2', 'arbetsledare godkänner');
-update deviations set status = 'closed' where id = '0000000a-0000-0000-0000-0000000000d1';
+select pg_temp.fails($$update weld_reports set notes = 'Ändrad efter godkännande' where id = '0000000a-0000-0000-0000-0000000000f2'$$);
+select pg_temp.fails($$select review_inspection_atomic('weld_report', '0000000a-0000-0000-0000-0000000000f2', 'rework', null, null)$$);
+select pg_temp.fails($$update deviations set status = 'closed' where id = '0000000a-0000-0000-0000-0000000000d1'$$); -- utan egen signatur
+select update_deviation_status_atomic('0000000a-0000-0000-0000-0000000000d1', 'closed', null, null, '0000000a-0000-0000-0000-000000000000/signatures/c.png');
 select pg_temp.check((select status from deviations where id = '0000000a-0000-0000-0000-0000000000d1') = 'closed', 'arbetsledare stänger');
 insert into projects (company_id, project_number, customer_name, title) values ('0000000a-0000-0000-0000-000000000000', 'A-3', 'Kund C', 'Trappa');
 select pg_temp.check((select count(*) from audit_log) > 5, 'arbetsledare läser audit_log');
 select pg_temp.check((select count(*) from audit_log where action = 'update' and entity_type = 'deviations') >= 4, 'uppdateringar loggas');
 select pg_temp.check(register_pdf_export('0000000a-0000-0000-0000-00000000000a') is not null, 'arbetsledare exporterar PDF');
 
+select pg_temp.fails($$select update_deviation_status_atomic('0000000a-0000-0000-0000-0000000000d1', 'closed', null, null, '0000000a-0000-0000-0000-000000000000/signatures/c2.png')$$); -- stängd är låst
+
+-- Granskad men ej godkänd post: innehållet är låst, status och kommentar kan ändras.
+select review_inspection_atomic('material', '0000000a-0000-0000-0000-0000000000e1', 'deviation', 'Fel intyg', null);
+select pg_temp.fails($$update materials set charge_number = 'Ändrad' where id = '0000000a-0000-0000-0000-0000000000e1'$$);
+select pg_temp.fails($$update materials set created_by = '00000000-0000-0000-0000-0000000000a2' where id = '0000000a-0000-0000-0000-0000000000e1'$$);
+select pg_temp.fails($$insert into materials (project_id, supplier, delivery_date, material_type, grade, charge_number, certificate_type, photo_urls, status) values ('0000000a-0000-0000-0000-00000000000a', 'S', '2026-10-20', 'P', 'G', 'C', '3.1', '{x.jpg}', 'approved')$$);
+
 -- === Admin A ===
 select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+
+-- Avaktiverad användare tappar all åtkomst direkt; ingen kan avaktivera sig själv.
+select pg_temp.fails($$update users set deactivated_at = now() where id = '00000000-0000-0000-0000-0000000000a1'$$);
+update users set deactivated_at = now() where id = '00000000-0000-0000-0000-0000000000a4';
+select pg_temp.login('00000000-0000-0000-0000-0000000000a4');
+select pg_temp.check((select count(*) from projects) + (select count(*) from users) + (select count(*) from materials) = 0, 'avaktiverad användare ser ingenting');
+select pg_temp.fails($$insert into deviations (project_id, type, description, disposition) values ('0000000a-0000-0000-0000-00000000000a', 'other', 'X', 'repair')$$);
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+update users set deactivated_at = null where id = '00000000-0000-0000-0000-0000000000a4';
 select pg_temp.check(register_pdf_export('0000000a-0000-0000-0000-00000000000a') is not null, 'admin exporterar PDF');
 update companies set form_settings = '{"required": {"material": ["notes"]}}' where id = '0000000a-0000-0000-0000-000000000000';
 select pg_temp.check((select form_settings -> 'required' -> 'material' ->> 0 = 'notes' from companies where id = '0000000a-0000-0000-0000-000000000000'), 'admin ändrar formulärinställningar');
@@ -146,7 +172,7 @@ values ('0000000a-0000-0000-0000-0000000000e9', '0000000a-0000-0000-0000-0000000
         '00000000-0000-0000-0000-0000000000a2', '2026-10-02T10:00:00Z', '00000000-0000-0000-0000-0000000000a3');
 select pg_temp.check((select checked_by = '00000000-0000-0000-0000-0000000000a2' and checked_at = '2026-10-02T10:00:00Z' from materials where id = '0000000a-0000-0000-0000-0000000000e9'), 'seed behåller checked_by/checked_at');
 insert into signatures (record_type, record_id, user_id, signed_at, signature_image_url)
-values ('material', '0000000a-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-0000000000a2', '2026-10-02T10:00:00Z', 'a/signatures/x.png');
+values ('material', '0000000a-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-0000000000a2', '2026-10-02T10:00:00Z', '0000000a-0000-0000-0000-000000000000/signatures/x.png');
 select pg_temp.check((select user_id = '00000000-0000-0000-0000-0000000000a2' and signed_at = '2026-10-02T10:00:00Z' from signatures where record_id = '0000000a-0000-0000-0000-0000000000e9'), 'seed behåller signerare och tid');
 select pg_temp.check((select user_id is null from audit_log where entity_id = '0000000a-0000-0000-0000-0000000000e9' and action = 'insert'), 'seed loggas utan användare');
 
@@ -174,7 +200,7 @@ select pg_temp.fails($$select create_hot_work_permit_atomic(
   'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
   '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
   '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
-  null, 'a/signatures/hw-fail.png', null
+  null, '0000000a-0000-0000-0000-000000000000/signatures/hw-fail.png', null
 )$$);
 
 -- 2. Arbetsledare nekas om någon SBF-regel är checked: false eller om certifikat löpt ut
@@ -186,7 +212,7 @@ select pg_temp.fails($$select create_hot_work_permit_atomic(
   'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
   '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
   '[{"id":"1","checked":true},{"id":"2","checked":false},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
-  null, 'a/signatures/hw-fail-check.png', null
+  null, '0000000a-0000-0000-0000-000000000000/signatures/hw-fail-check.png', null
 )$$);
 
 -- Utgånget certifikat nekas
@@ -197,7 +223,7 @@ select pg_temp.fails($$select create_hot_work_permit_atomic(
   'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
   '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
   '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
-  null, 'a/signatures/hw-fail-exp.png', null
+  null, '0000000a-0000-0000-0000-000000000000/signatures/hw-fail-exp.png', null
 )$$);
 
 -- 3. Klientinput kan inte sätta external_api som källa
@@ -208,7 +234,7 @@ select pg_temp.fails($$select create_hot_work_permit_atomic(
   'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
   '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
   '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
-  null, 'a/signatures/hw-fail-ext.png', null
+  null, '0000000a-0000-0000-0000-000000000000/signatures/hw-fail-ext.png', null
 )$$);
 
 -- 4. Atomisk transaktion: Om signaturen är ogiltig (t.ex. saknar /signatures/ i sökväg) rullas även tillståndet tillbaka
@@ -231,7 +257,7 @@ select pg_temp.check(create_hot_work_permit_atomic(
   'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
   '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
   '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
-  'Initial notering', 'a/signatures/hw-issue-1.png', 'iphash1'
+  'Initial notering', '0000000a-0000-0000-0000-000000000000/signatures/hw-issue-1.png', 'iphash1'
 ) is not null, 'arbetsledare skapar tillstånd atomiskt');
 
 -- Verifiera att manuellt kontrollerat certifikat har operator_verification_mode = manual_check
@@ -239,7 +265,7 @@ select pg_temp.check((select operator_verification_mode = 'manual_check' from ho
 
 -- 6. Signaturbild kan inte återanvändas på en annan post (signatures_unique_image_idx)
 select pg_temp.fails($$insert into signatures (record_type, record_id, signature_image_url)
-  select 'hot_work', id, 'a/signatures/hw-issue-1.png' from hot_work_permits where permit_number = 'HA-2026-001'$$);
+  select 'hot_work', id, '0000000a-0000-0000-0000-000000000000/signatures/hw-issue-1.png' from hot_work_permits where permit_number = 'HA-2026-001'$$);
 
 -- 7. Kritiska fält på aktivt tillstånd är låsta och kan inte ändras efter utfärdande
 select pg_temp.fails($$update hot_work_permits set workplace_location = 'Annan plats' where permit_number = 'HA-2026-001'$$);
@@ -270,7 +296,7 @@ select pg_temp.check((select notes from hot_work_permits where permit_number = '
 -- 8. Efterbevakning kan inte slutföras innan work_ended_at har registrerats
 select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
   (select id from hot_work_permits where permit_number = 'HA-2026-001'),
-  'a/signatures/hw-early.png', 'För tidigt', null
+  '0000000a-0000-0000-0000-000000000000/signatures/hw-early.png', 'För tidigt', null
 )$$);
 
 -- 9. Starta efterbevakning (work_ended_at sätts till servertid now())
@@ -281,7 +307,7 @@ select pg_temp.check(start_hot_work_fire_watch_atomic(
 -- 10. Efterbevakning kan inte slutföras innan hela post_watch_minutes (60 min) har passerat enligt servertid
 select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
   (select id from hot_work_permits where permit_number = 'HA-2026-001'),
-  'a/signatures/hw-before-60m.png', 'Innan 60 min', null
+  '0000000a-0000-0000-0000-000000000000/signatures/hw-before-60m.png', 'Innan 60 min', null
 )$$);
 
 -- 11. Brandvaktens identitet & behörighetskontroll:
@@ -319,7 +345,7 @@ set local role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-0000000000a3');
 select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
   '0000000a-0000-0000-0000-0000000000b2',
-  'a/signatures/hw-complete-ext-by-welder.png',
+  '0000000a-0000-0000-0000-000000000000/signatures/hw-complete-ext-by-welder.png',
   'Svetsare försöker stänga extern brandvakt',
   null
 )$$);
@@ -328,7 +354,7 @@ select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
 select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
 select complete_hot_work_fire_watch_atomic(
   '0000000a-0000-0000-0000-0000000000b2',
-  'a/signatures/hw-complete-ext-by-mgr.png',
+  '0000000a-0000-0000-0000-000000000000/signatures/hw-complete-ext-by-mgr.png',
   'Arbetsledare attesterar extern efterbevakning klar',
   'iphash-ext'
 );
@@ -339,7 +365,7 @@ select pg_temp.check((select status = 'completed' and post_watch_completed_by = 
 select pg_temp.login('00000000-0000-0000-0000-0000000000a3');
 select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
   '0000000a-0000-0000-0000-0000000000b3',
-  'a/signatures/hw-complete-imposter.png',
+  '0000000a-0000-0000-0000-000000000000/signatures/hw-complete-imposter.png',
   'Svetsare A3 försöker signera brandvakt A4',
   null
 )$$);
@@ -348,7 +374,7 @@ select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
 select pg_temp.login('00000000-0000-0000-0000-0000000000a4');
 select complete_hot_work_fire_watch_atomic(
   '0000000a-0000-0000-0000-0000000000b3',
-  'a/signatures/hw-complete-a4.png',
+  '0000000a-0000-0000-0000-000000000000/signatures/hw-complete-a4.png',
   'Efterbevakning utförd och klar av utsedd brandvakt A4',
   'iphash-a4'
 );
@@ -357,7 +383,7 @@ select pg_temp.check((select status = 'completed' and post_watch_completed_by = 
 -- 12. Redan slutfört tillstånd kan inte slutföras igen eller ändras
 select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
   '0000000a-0000-0000-0000-0000000000b2',
-  'a/signatures/hw-complete-dup.png',
+  '0000000a-0000-0000-0000-000000000000/signatures/hw-complete-dup.png',
   'Dubbel',
   null
 )$$);
