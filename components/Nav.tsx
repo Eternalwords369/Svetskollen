@@ -11,6 +11,7 @@ const icons: Record<string, string> = {
   folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   search: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm9 16-4-4',
   users: 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM21 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8',
+  user: 'M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
 }
 
 export function Nav({ user }: { user: AppUser }) {
@@ -19,7 +20,9 @@ export function Nav({ user }: { user: AppUser }) {
     { href: '/dashboard', label: 'Översikt', icon: 'home' },
     { href: '/projects', label: 'Projekt', icon: 'folder' },
     { href: '/archive', label: 'Arkiv', icon: 'search' },
-    ...(user.role === 'admin' ? [{ href: '/settings/users', label: 'Inställningar', icon: 'users' }] : []),
+    user.role === 'admin'
+      ? { href: '/settings/users', label: 'Inställningar', icon: 'users' }
+      : { href: '/settings/account', label: 'Konto', icon: 'user' },
   ]
   const active = (href: string) =>
     path === href || path.startsWith(`${href}/`) || (href.startsWith('/settings') && path.startsWith('/settings'))

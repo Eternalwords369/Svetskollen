@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createUser, updateCompany, updateRole } from '@/app/actions/settings'
+import { changeOwnPassword, createUser, resetUserPassword, setUserActive, updateCompany, updateRole } from '@/app/actions/settings'
 import { Button, Field, FormMessage, inputCls } from '@/components/ui'
 import { roleLabel } from '@/lib/labels'
 import { uploadFile } from '@/lib/upload'
@@ -76,6 +76,105 @@ export function RoleSelect({ userId, role, disabled }: { userId: string; role: R
       </select>
       {message && <p className="mt-1 text-sm text-bad">{message}</p>}
     </div>
+  )
+}
+
+export function UserAccessActions({ userId, name, active }: { userId: string; name: string; active: boolean }) {
+  const router = useRouter()
+  const { pending, errors, message, submit } = useSubmit()
+  const [resetting, setResetting] = useState(false)
+  const [done, setDone] = useState<string | null>(null)
+
+  function toggle() {
+    if (active && !window.confirm(`Avaktivera ${name}? Personen loggas ut och kommer inte åt något förrän kontot aktiveras igen.`)) return
+    setDone(null)
+    submit(
+      () => setUserActive({ user_id: userId, active: !active }),
+      () => router.refresh(),
+    )
+  }
+
+  function onReset(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const password = formValues(e.currentTarget)[`password-${userId}`]
+    submit(
+      () => resetUserPassword({ user_id: userId, password }),
+      () => {
+        setResetting(false)
+        setDone(`Nytt lösenord är satt för ${name}. Lämna över det personligen.`)
+      },
+    )
+  }
+
+  return (
+    <div className="w-full space-y-2">
+      {message && <p className="text-sm text-bad">{message}</p>}
+      {done && <p className="text-sm font-medium text-ok">{done}</p>}
+      {resetting ? (
+        <form onSubmit={onReset} noValidate className="flex flex-wrap items-end gap-2">
+          <div className="min-w-48 flex-1">
+            <TextField
+              name={`password-${userId}`}
+              label="Nytt tillfälligt lösenord"
+              type="text"
+              autoComplete="new-password"
+              required
+              hint="Minst 10 tecken."
+              error={errors.password}
+            />
+          </div>
+          <Button type="submit" disabled={pending}>
+            {pending ? 'Sparar…' : 'Spara lösenord'}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setResetting(false)}>
+            Avbryt
+          </Button>
+        </form>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {active && (
+            <Button type="button" variant="secondary" className="min-h-10" onClick={() => setResetting(true)}>
+              Nytt lösenord
+            </Button>
+          )}
+          <Button type="button" variant={active ? 'ghost' : 'secondary'} className="min-h-10" disabled={pending} onClick={toggle}>
+            {active ? 'Avaktivera' : 'Aktivera'}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function ChangePasswordForm() {
+  const { pending, errors, message, submit } = useSubmit()
+  const [saved, setSaved] = useState(false)
+
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    setSaved(false)
+    submit(
+      () => changeOwnPassword(formValues(form)),
+      () => {
+        setSaved(true)
+        form.reset()
+      },
+    )
+  }
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="space-y-4">
+      <FormMessage message={message} />
+      {saved && <p className="rounded-lg bg-ok/10 p-3 text-sm font-medium text-ok">Lösenordet är bytt.</p>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField name="password" label="Nytt lösenord" type="password" autoComplete="new-password" required hint="Minst 10 tecken." error={errors.password} />
+        <TextField name="confirm" label="Upprepa lösenordet" type="password" autoComplete="new-password" required error={errors.confirm} />
+      </div>
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Sparar…' : 'Byt lösenord'}
+      </Button>
+    </form>
   )
 }
 

@@ -245,6 +245,16 @@ export const createUserSchema = z.object({
 
 export const updateRoleSchema = z.object({ user_id: z.uuid(), role: choice(ROLES, 'Välj roll') })
 
+export const setUserActiveSchema = z.object({ user_id: z.uuid(), active: z.boolean() })
+
+const newPassword = z.string().min(10, 'Lösenordet måste ha minst 10 tecken').max(72, 'Lösenordet är för långt')
+
+export const resetPasswordSchema = z.object({ user_id: z.uuid(), password: newPassword })
+
+export const changePasswordSchema = z
+  .object({ password: newPassword, confirm: z.string() })
+  .refine((d) => d.password === d.confirm, { path: ['confirm'], message: 'Lösenorden matchar inte' })
+
 export const companySchema = z.object({
   name: required('Företagsnamn'),
   org_number: optional(20),

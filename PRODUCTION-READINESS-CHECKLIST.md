@@ -9,6 +9,8 @@ Denna checklista dokumenterar alla krav och kontroller som måste verifieras inn
 - [ ] **Kör i staging först:** Kör migrationen `supabase/migrations/20261026000000_hot_work_permits.sql` i en isolerad staging-/testdatabas först och verifiera med `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_smoke.sql`.
 - [ ] **Oförändrade historiska migrationer:** Bekräfta att `20261024000000_init.sql` och `20261025000000_form_settings.sql` är oförändrade och att alla nya tabeller, triggers, RLS-policyer och RPC-funktioner ligger i `20261026000000_hot_work_permits.sql`.
 - [ ] **Verifiera atomiska RPC-funktioner:** Bekräfta att funktionerna `create_hot_work_permit_atomic`, `start_hot_work_fire_watch_atomic`, `complete_hot_work_fire_watch_atomic` och `revoke_hot_work_permit_atomic` finns i schemat `public` och att `anon`/`public` saknar `EXECUTE`-behörighet.
+- [ ] **Låsning av signerade poster:** Kör `supabase/migrations/20261027000000_record_locking.sql` efter `20261026000000_hot_work_permits.sql`. Bekräfta att policyn `signatures_insert` är borttagen och att `review_inspection_atomic` och `update_deviation_status_atomic` finns utan `EXECUTE` för `anon`/`public`.
+- [ ] **Avaktivering:** Avaktivera ett testkonto och bekräfta att det varken kan logga in eller läsa några rader.
 
 ---
 

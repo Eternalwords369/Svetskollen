@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  changePasswordSchema,
   deviationSchema,
   deviationStatusSchema,
   materialSchema,
   parse,
   photosBelongTo,
   projectSchema,
+  resetPasswordSchema,
   signatureBelongsTo,
   weldReportSchema,
 } from '@/lib/validation'
@@ -112,6 +114,17 @@ describe('projekt och filvägar', () => {
     expect(signatureBelongsTo(`${companyId}/signatures/s.png`, companyId)).toBe(true)
     expect(signatureBelongsTo(`${companyId}/${projectId}/s.png`, companyId)).toBe(false)
     expect(signatureBelongsTo(null, companyId)).toBe(true)
+  })
+
+  it('lösenordsbyte kräver minst 10 tecken och samma lösenord två gånger', () => {
+    expect(parse(changePasswordSchema, { password: 'Svets-2026-ok', confirm: 'Svets-2026-ok' }).error).toBeUndefined()
+    expect(parse(changePasswordSchema, { password: 'kort', confirm: 'kort' }).error).toMatchObject({
+      errors: { password: 'Lösenordet måste ha minst 10 tecken' },
+    })
+    expect(parse(changePasswordSchema, { password: 'Svets-2026-ok', confirm: 'Svets-2026-xx' }).error).toMatchObject({
+      errors: { confirm: 'Lösenorden matchar inte' },
+    })
+    expect(parse(resetPasswordSchema, { user_id: 'inte-ett-id', password: 'Svets-2026-ok' }).error).toBeDefined()
   })
 
   it('söktext kan inte bryta filtersyntaxen', () => {

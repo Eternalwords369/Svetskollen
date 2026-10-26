@@ -4,22 +4,25 @@ import { redirect } from 'next/navigation'
 import { createClient } from './supabase/server'
 import type { AppUser, Role } from './types'
 
-export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
+// signedIn utan user betyder att kontot är avaktiverat: RLS döljer då profilen.
+const getAuth = cache(async (): Promise<{ signedIn: boolean; user: AppUser | null }> => {
   const supabase = await createClient()
   const { data } = await supabase.auth.getUser()
-  if (!data.user) return null
+  if (!data.user) return { signedIn: false, user: null }
   const { data: profile } = await supabase
     .from('users')
     .select('id, email, full_name, role, company_id')
     .eq('id', data.user.id)
-    .single()
-  return profile as AppUser | null
+    .maybeSingle()
+  return { signedIn: true, user: profile as AppUser | null }
 })
+
+export const getCurrentUser = async () => (await getAuth()).user
 
 // För sidor: skickar till inloggning eller dashboard vid saknad behörighet.
 export async function requireUser(roles?: Role[]) {
-  const user = await getCurrentUser()
-  if (!user) redirect('/login')
+  const { signedIn, user } = await getAuth()
+  if (!user) redirect(signedIn ? '/login?inaktiv=1' : '/login')
   if (roles && !roles.includes(user.role)) redirect('/dashboard')
   return user
 }

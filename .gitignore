@@ -5,3 +5,4 @@ node_modules/
 supabase/.temp/
 next-env.d.ts
 *.tsbuildinfo
+supabase/.branches/

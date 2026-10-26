@@ -3,6 +3,7 @@ import Link from 'next/link'
 const tabs = [
   { href: '/settings/users', label: 'Användare och företag' },
   { href: '/settings/forms', label: 'Formulär' },
+  { href: '/settings/account', label: 'Mitt konto' },
 ]
 
 export function SettingsTabs({ active }: { active: string }) {

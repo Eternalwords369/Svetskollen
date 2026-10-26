@@ -42,6 +42,7 @@ export type AppUser = {
   full_name: string
   role: Role
   company_id: string
+  deactivated_at?: string | null
 }
 
 export type Project = {

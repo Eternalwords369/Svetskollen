@@ -36,7 +36,7 @@ export async function getProjectBundle(db: Db, projectId: string): Promise<Proje
     db.from('weld_reports').select('*').eq('project_id', projectId).order('created_at'),
     db.from('deviations').select('*').eq('project_id', projectId).order('created_at'),
     db.from('hot_work_permits').select('*').eq('project_id', projectId).order('created_at'),
-    db.from('users').select('id, email, full_name, role, company_id').order('full_name'),
+    db.from('users').select('id, email, full_name, role, company_id, deactivated_at').order('full_name'),
   ])
 
   const recordIds = [

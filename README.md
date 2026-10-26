@@ -9,7 +9,7 @@ Digital egenkontroll för svets- och legoverkstäder. Verkstadspersonal registre
 | | Svetsare | Arbetsledare | Admin |
 |---|:-:|:-:|:-:|
 | Registrera material, svets, avvikelse | ✓ | ✓ | ✓ |
-| Ändra egen post innan granskning | ✓ | ✓ | ✓ |
+| Ändra egen post innan granskning (databasen tillåter det, vy saknas än) | ✓ | ✓ | ✓ |
 | Godkänna poster (med signatur) | | ✓ | ✓ |
 | Driva avvikelse som ansvarig, lösa den (med signatur) | ✓ | ✓ | ✓ |
 | Stänga avvikelse | | ✓ | ✓ |
@@ -18,7 +18,8 @@ Digital egenkontroll för svets- och legoverkstäder. Verkstadspersonal registre
 | Läsa audit-logg | | ✓ | ✓ |
 | Utfärda och återkalla tillstånd för heta arbeten (med signatur) | | ✓ | ✓ |
 | Starta och signera efterbevakning som utsedd brandvakt | ✓ | ✓ | ✓ |
-| Användare, roller, företagsuppgifter och formulärinställningar, ta bort poster | | | ✓ |
+| Byta eget lösenord | ✓ | ✓ | ✓ |
+| Användare, roller, avaktivering, lösenordsåterställning, företagsuppgifter och formulärinställningar, ta bort poster | | | ✓ |
 
 Reglerna gäller i tre lager:
 
@@ -39,7 +40,7 @@ npx supabase link --project-ref <ref>
 npx supabase db push
 ```
 
-…eller klistra in `supabase/migrations/20261024000000_init.sql` i SQL-editorn.
+…eller klistra in filerna i `supabase/migrations/` i SQL-editorn, i namnordning.
 
 Stäng av självregistrering under *Authentication → Providers → Email → Enable sign ups*. Konton skapas av admin i appen.
 
@@ -129,9 +130,16 @@ scripts/seed.ts
 - **Statusregler i triggers:**
   - Bara arbetsledare eller admin kan godkänna en post.
   - En avvikelse går bara framåt: open → in_progress → resolved → closed.
-  - `resolved` och `closed` kräver åtgärd, ansvarig och en signatur på posten.
+  - `resolved` och `closed` kräver åtgärd och ansvarig.
   - `checked_by`, `checked_at` och `resolved_at` fylls i automatiskt.
-- **Signaturer går inte att ändra.** `user_id` och `signed_at` sätts från inloggad användare och serverns klocka. IP-adressen lagras bara som saltad hash.
+- **Signerat är låst** (`20261027000000_record_locking.sql`):
+  - Godkännande av material och svets, och lösning eller stängning av avvikelse, kräver en signatur av den inloggade användaren i samma transaktion som statusbytet. Det sker i RPC-funktionerna `review_inspection_atomic` och `update_deviation_status_atomic`.
+  - Klienter kan inte skriva signaturer direkt. Signaturbilden måste ligga i `<company_id>/signatures/`, och en låst post kan inte signeras.
+  - Material och svets: innehållet låses när posten granskats, och en godkänd post kan inte ändras alls.
+  - Avvikelser: typ, beskrivning, disposition, koppling och bilder låses när hanteringen börjar. En löst avvikelse kan bara stängas, och en stängd är helt låst.
+  - `created_by`, `created_at` och projektet kan aldrig ändras.
+- **Signaturer går inte att ändra.** `user_id` och `signed_at` sätts från inloggad användare och serverns klocka. IP-adressen lagras bara som saltad hash, och i produktion vägrar appen signera om `IP_HASH_SECRET` saknas.
+- **Avaktiverade användare** (`users.deactivated_at`) förlorar all åtkomst direkt, eftersom RLS-funktionerna inte längre ger dem något företag. Inloggningen spärras dessutom i Supabase Auth. Ingen kan ändra sin egen roll eller avaktivera sig själv.
 - **Filer:** en privat bucket `attachments` med sökvägar på formen `<company_id>/<project_id>/…`. Lagringspolicyerna ger bara åtkomst till det egna företagets mapp. Kolumnerna `photo_urls`, `logo_url` och `signature_image_url` innehåller sökvägar, och appen skapar signerade länkar som gäller en timme.
 - **Formulärinställningar** (`companies.form_settings`, admin under *Inställningar → Formulär*):
   - Valfria fält kan göras obligatoriska per formulär, till exempel bilder på svetsprotokoll eller certifikatnummer på material. Kraven gäller i server actions.
@@ -141,11 +149,25 @@ scripts/seed.ts
 - **Bilder** komprimeras i webbläsaren till max 1600 px och JPEG-kvalitet 0,8 innan de laddas upp direkt till Storage.
 - **PDF:** byggs med `@react-pdf/renderer` på servern, utan Chromium, så det fungerar även serverless. Texten är sökbar. Varje export anropar `register_pdf_export()`, som kontrollerar behörigheten, loggar exporten och returnerar PDF:ens unika dokument-ID. ID:t står på varje sida och kan spåras i `audit_log`.
 
+## Produktion på svetskollen.se
+
+Domänen ligger hos Loopia och pekar i dag på Loopias parkeringssida. Med Vercel som värd:
+
+1. **Vercel:** importera repot, välj region `arn1` (Stockholm) och lägg in miljövariablerna från `.env.example`. Sätt `NEXT_PUBLIC_SITE_URL=https://svetskollen.se` och ett nytt `IP_HASH_SECRET` (`openssl rand -hex 32`). `ALLOW_LOCAL_SEED` ska inte finnas.
+2. **Domän:** lägg till `svetskollen.se` och `www.svetskollen.se` under *Settings → Domains*. Låt `www` omdirigera till `svetskollen.se`.
+3. **DNS hos Loopia** (*Loopia Customer Zone → DNS-editor*): ta bort parkeringens A-poster och lägg in de poster Vercel visar, normalt `A @ 76.76.21.21` och `CNAME www cname.vercel-dns.com`.
+4. **Supabase** (*Authentication → URL Configuration*): Site URL `https://svetskollen.se`, Redirect URLs `https://svetskollen.se/**`.
+5. **E-post (senare):** för självservice av lösenord via e-post behövs SMTP under *Authentication → SMTP Settings*, med SPF och DKIM för domänen i Loopias DNS. Tills dess byter admin lösenord i appen.
+
+Gå sedan igenom `PRODUCTION-READINESS-CHECKLIST.md`.
+
 ## Begränsningar i MVP
 
 - Formulärinställningar omfattar obligatoriska fält och förval, inte helt egna fält.
 - Statusval i formulären (resultat, disposition) ingår inte i utkastet.
 - En bild som tas bort i formuläret innan posten sparas blir kvar i lagringen.
 - Inget offlineläge. Formulären kräver uppkoppling när de sparas.
-- Ingen e-post, betalning eller integration mot affärssystem.
+- Ingen e-post, betalning eller integration mot affärssystem. Glömt lösenord sköts av admin.
+- Det finns ingen vy för att ändra en post innan granskning.
+- Lösenordsbyten loggas inte i `audit_log`, bara i Supabase Auth. Avaktivering loggas som vanligt.
 - Inloggningsförsök begränsas av Supabase Auth, inte av appen.

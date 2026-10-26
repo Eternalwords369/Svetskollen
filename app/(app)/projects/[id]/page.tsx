@@ -41,7 +41,7 @@ export default async function ProjectPage({
   ])
   const urlsRecord = Object.fromEntries(urlsMap.entries())
 
-  const colleagues = bundle.users.map((u) => ({ id: u.id, full_name: u.full_name }))
+  const colleagues = bundle.users.filter((u) => !u.deactivated_at).map((u) => ({ id: u.id, full_name: u.full_name }))
   const base = `/projects/${project.id}`
 
   return (
