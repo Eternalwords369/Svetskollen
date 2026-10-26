@@ -1,4 +1,4 @@
-// Ren funktion: projektdata in, färdigformaterat PDF-innehåll ut. Testbar utan rendering.
+import { HOT_WORK_SOURCE_LABELS, HOT_WORK_VERIFICATION_MODE_LABELS } from './hot-work'
 import {
   certificateTypeLabel,
   deviationTypeLabel,
@@ -8,9 +8,19 @@ import {
   projectStatusLabel,
   statusLabel,
 } from './labels'
-import type { AppUser, Company, Deviation, Material, Project, Signature, WeldReport } from './types'
+import type {
+  AppUser,
+  Company,
+  Deviation,
+  HotWorkPermitRecord,
+  Material,
+  Project,
+  Signature,
+  WeldReport,
+} from './types'
 
 export type PdfSignature = { name: string; signedAt: string; imagePath: string }
+
 export type PdfRecord = {
   heading: string
   status: string
@@ -30,6 +40,12 @@ export type PdfData = {
   materials: PdfRecord[]
   weldReports: PdfRecord[]
   deviations: PdfRecord[]
+  hotWorkPermits: PdfRecord[]
+}
+
+export type PdfFilter = {
+  type: 'material' | 'weld' | 'deviation' | 'hot_work'
+  recordId: string
 }
 
 type Input = {
@@ -38,28 +54,69 @@ type Input = {
   materials: Material[]
   weldReports: WeldReport[]
   deviations: Deviation[]
+  hotWorkPermits?: HotWorkPermitRecord[]
   signatures: Signature[]
   users: AppUser[]
 }
 
 const dash = (v: string | null | undefined) => (v && v.trim() ? v : '–')
 
+const hotWorkStatusLabel: Record<string, string> = {
+  active: 'Aktivt tillstånd (Efterbevakning krävs)',
+  completed: 'Avslutat (Efterbevakning signerad)',
+  revoked: 'Återkallat',
+}
+
 export function buildPdfData(
   input: Input,
-  meta: { documentId: string; generatedAt: Date; generatedBy: string },
+  meta: { documentId: string; generatedAt: Date; generatedBy: string; filter?: PdfFilter },
 ): PdfData {
   const names = new Map(input.users.map((u) => [u.id, u.full_name]))
   const name = (id: string | null) => (id ? (names.get(id) ?? 'Okänd användare') : '–')
-  const checked = (by: string | null, at: string | null) => (at ? `${name(by)}, ${formatDateTime(at)}` : '–')
+  const checked = (by: string | null, at: string | null) =>
+    at ? `${name(by)}, ${formatDateTime(at)}` : '–'
   const sigs = (recordId: string): PdfSignature[] =>
     input.signatures
       .filter((s) => s.record_id === recordId)
-      .map((s) => ({ name: name(s.user_id), signedAt: formatDateTime(s.signed_at), imagePath: s.signature_image_url }))
+      .map((s) => ({
+        name: name(s.user_id),
+        signedAt: formatDateTime(s.signed_at),
+        imagePath: s.signature_image_url,
+      }))
 
   const materialById = new Map(input.materials.map((m) => [m.id, m]))
   const weldById = new Map(input.weldReports.map((w) => [w.id, w]))
 
-  const materials = input.materials.map((m) => ({
+  const rawMaterials =
+    meta.filter && meta.filter.type === 'material'
+      ? input.materials.filter((m) => m.id === meta.filter!.recordId)
+      : meta.filter
+        ? []
+        : input.materials
+
+  const rawWelds =
+    meta.filter && meta.filter.type === 'weld'
+      ? input.weldReports.filter((w) => w.id === meta.filter!.recordId)
+      : meta.filter
+        ? []
+        : input.weldReports
+
+  const rawDeviations =
+    meta.filter && meta.filter.type === 'deviation'
+      ? input.deviations.filter((d) => d.id === meta.filter!.recordId)
+      : meta.filter
+        ? []
+        : input.deviations
+
+  const allHotWork = input.hotWorkPermits ?? []
+  const rawHotWork =
+    meta.filter && meta.filter.type === 'hot_work'
+      ? allHotWork.filter((h) => h.id === meta.filter!.recordId)
+      : meta.filter
+        ? []
+        : allHotWork
+
+  const materials = rawMaterials.map((m) => ({
     heading: `${m.material_type} ${m.grade}${m.dimension ? ` – ${m.dimension}` : ''}`,
     status: statusLabel[m.status],
     statusKey: m.status,
@@ -77,7 +134,7 @@ export function buildPdfData(
     signatures: sigs(m.id),
   }))
 
-  const weldReports = input.weldReports.map((w) => ({
+  const weldReports = rawWelds.map((w) => ({
     heading: `${w.drawing_position} – ${w.wps_reference}`,
     status: statusLabel[w.status],
     statusKey: w.status,
@@ -95,7 +152,7 @@ export function buildPdfData(
     signatures: sigs(w.id),
   }))
 
-  const deviations = input.deviations.map((d, i) => {
+  const deviations = rawDeviations.map((d, i) => {
     const m = d.material_id ? materialById.get(d.material_id) : undefined
     const w = d.weld_report_id ? weldById.get(d.weld_report_id) : undefined
     const linked = m
@@ -121,14 +178,95 @@ export function buildPdfData(
     }
   })
 
-  const count = <T extends { status: string }>(rows: T[], status: string) => rows.filter((r) => r.status === status).length
-  const openDeviations = input.deviations.filter((d) => d.status === 'open' || d.status === 'in_progress').length
+  const hotWorkPermits = rawHotWork.map((h) => {
+    const checkedRules = h.checklist.filter((c) => c.checked).length
+    const opMode = HOT_WORK_VERIFICATION_MODE_LABELS[h.operator_verification_mode ?? 'manual_check']
+    const fwMode = HOT_WORK_VERIFICATION_MODE_LABELS[h.fire_watch_verification_mode ?? 'manual_check']
+    return {
+      heading: `${h.permit_number} – ${h.workplace_location}`,
+      status: hotWorkStatusLabel[h.status] ?? h.status,
+      statusKey: h.status === 'completed' ? 'approved' : h.status === 'revoked' ? 'deviation' : 'rework',
+      rows: [
+        ['Arbetsmetod', h.work_method],
+        ['Giltighetstid', `${formatDateTime(h.valid_from)} – ${formatDateTime(h.valid_until)}`],
+        ['Tillståndsansvarig', name(h.issuer_id)],
+        [
+          'Hetarbetare',
+          `${h.operator_name} (${h.operator_cert_id}, giltigt t.o.m. ${formatDate(h.operator_cert_valid_until)})`,
+        ],
+        [
+          'Certifikatkontroll hetarbetare',
+          `${opMode} · ${HOT_WORK_SOURCE_LABELS[h.operator_cert_source] ?? h.operator_cert_source} (${checked(
+            h.operator_cert_verified_by,
+            h.operator_cert_verified_at,
+          )})`,
+        ],
+        ['Brandvakt', `${h.fire_watch_name} (${h.fire_watch_cert_id})`],
+        [
+          'Certifikatkontroll brandvakt',
+          `${fwMode} · ${HOT_WORK_SOURCE_LABELS[h.fire_watch_cert_source] ?? h.fire_watch_cert_source} (${checked(
+            h.fire_watch_cert_verified_by,
+            h.fire_watch_cert_verified_at,
+          )})`,
+        ],
+        ['Släckutrustning', h.extinguisher_spec],
+        ['Säkerhetsregler', `${checkedRules} av ${h.checklist.length} kontrollerade på plats`],
+        ['Tillämplig regel efterbevakning', h.post_watch_regulation || 'SBF 2023:1 (minst 60 min)'],
+        [
+          'Efterbevakning',
+          h.post_watch_completed_at
+            ? `Slutförd ${formatDateTime(h.post_watch_completed_at)} av ${name(h.post_watch_completed_by)} (${h.post_watch_minutes} min, startad ${formatDateTime(h.work_ended_at)})`
+            : h.work_ended_at
+              ? `Pågår sedan ${formatDateTime(h.work_ended_at)} (kräver minst ${h.post_watch_minutes} min)`
+              : `Minst ${h.post_watch_minutes} minuter efter avslutat arbete`,
+        ],
+        ...(h.status === 'revoked'
+          ? ([[
+              'Återkallat',
+              `${formatDateTime(h.revoked_at)} av ${name(h.revoked_by)}: ${dash(h.revoked_reason)}`,
+            ]] as [string, string][])
+          : []),
+        ['Anteckningar', dash(h.post_watch_notes ?? h.notes)],
+      ] as [string, string][],
+      photos: [],
+      signatures: sigs(h.id),
+    }
+  })
+
+  const count = <T extends { status: string }>(rows: T[], status: string) =>
+    rows.filter((r) => r.status === status).length
+  const openDeviations = rawDeviations.filter(
+    (d) => d.status === 'open' || d.status === 'in_progress',
+  ).length
+
+  const summary: [string, string][] = [
+    [
+      'Materialkontroller',
+      `${rawMaterials.length} st, varav ${count(rawMaterials, 'approved')} godkända`,
+    ],
+    [
+      'Svetsprotokoll',
+      `${rawWelds.length} st, varav ${count(rawWelds, 'approved')} godkända`,
+    ],
+    ['Avvikelser', `${rawDeviations.length} st, varav ${openDeviations} öppna`],
+  ]
+
+  if (rawHotWork.length > 0) {
+    summary.push([
+      'Heta Arbeten-tillstånd',
+      `${rawHotWork.length} st, varav ${count(rawHotWork, 'completed')} med avslutad efterbevakning`,
+    ])
+  }
 
   return {
     documentId: meta.documentId,
     generatedAt: formatDateTime(meta.generatedAt.toISOString()),
     generatedBy: meta.generatedBy,
-    company: { name: input.company.name, orgNumber: input.company.org_number, logoPath: input.company.logo_url },
+    company: {
+      name: input.company.name,
+      orgNumber: input.company.org_number,
+      logoPath: input.company.logo_url,
+    },
     project: {
       number: input.project.project_number,
       title: input.project.title,
@@ -136,20 +274,22 @@ export function buildPdfData(
       status: projectStatusLabel[input.project.status],
       created: formatDate(input.project.created_at),
     },
-    summary: [
-      ['Materialkontroller', `${input.materials.length} st, varav ${count(input.materials, 'approved')} godkända`],
-      ['Svetsprotokoll', `${input.weldReports.length} st, varav ${count(input.weldReports, 'approved')} godkända`],
-      ['Avvikelser', `${input.deviations.length} st, varav ${openDeviations} öppna`],
-    ],
+    summary,
     materials,
     weldReports,
     deviations,
+    hotWorkPermits,
   }
 }
 
 // Alla filer PDF:en behöver hämta från lagringen.
 export function pdfImagePaths(data: PdfData) {
-  const records = [...data.materials, ...data.weldReports, ...data.deviations]
+  const records = [
+    ...data.materials,
+    ...data.weldReports,
+    ...data.deviations,
+    ...data.hotWorkPermits,
+  ]
   return [
     ...(data.company.logoPath ? [data.company.logoPath] : []),
     ...records.flatMap((r) => [...r.photos, ...r.signatures.map((s) => s.imagePath)]),

@@ -150,5 +150,244 @@ values ('material', '0000000a-0000-0000-0000-0000000000e9', '00000000-0000-0000-
 select pg_temp.check((select user_id = '00000000-0000-0000-0000-0000000000a2' and signed_at = '2026-10-02T10:00:00Z' from signatures where record_id = '0000000a-0000-0000-0000-0000000000e9'), 'seed behåller signerare och tid');
 select pg_temp.check((select user_id is null from audit_log where entity_id = '0000000a-0000-0000-0000-0000000000e9' and action = 'insert'), 'seed loggas utan användare');
 
+-- === Heta Arbeten (SBF 2023) RLS, Atomiska RPC & Tillståndsmaskin ===
+
+-- 1. Svetsare får inte skapa Heta Arbeten-tillstånd (varken via INSERT eller atomisk RPC)
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-0000000000a3');
+select pg_temp.fails($$insert into hot_work_permits (
+  id, project_id, permit_number, workplace_location, work_method, valid_from, valid_until,
+  operator_name, operator_cert_id, operator_cert_valid_until, operator_cert_source,
+  fire_watch_name, fire_watch_cert_id, fire_watch_cert_source, extinguisher_spec, post_watch_minutes, checklist
+) values (
+  '0000000a-0000-0000-0000-0000000000b1', '0000000a-0000-0000-0000-00000000000a', 'HA-2026-001',
+  'Verkstad Hall A', '135 MAG', '2026-10-26T07:00:00Z', '2026-10-26T16:00:00Z',
+  'Wilma', 'HA-1', '2028-12-31', 'manual_id06_portal',
+  'Sven', 'HA-2', 'manual_sbf_portal', '2x6kg', 60,
+  '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb
+)$$);
+
+select pg_temp.fails($$select create_hot_work_permit_atomic(
+  '0000000a-0000-0000-0000-00000000000a', 'HA-2026-001', 'Verkstad Hall A', '135 MAG',
+  '2026-10-26T07:00:00Z', '2026-10-26T16:00:00Z',
+  'Wilma', 'HA-1', '2028-12-31', 'manual_id06_portal',
+  'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
+  '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
+  '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
+  null, 'a/signatures/hw-fail.png', null
+)$$);
+
+-- 2. Arbetsledare nekas om någon SBF-regel är checked: false eller om certifikat löpt ut
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+select pg_temp.fails($$select create_hot_work_permit_atomic(
+  '0000000a-0000-0000-0000-00000000000a', 'HA-2026-001', 'Verkstad Hall A', '135 MAG',
+  '2026-10-26T07:00:00Z', '2026-10-26T16:00:00Z',
+  'Wilma', 'HA-1', '2028-12-31', 'manual_id06_portal',
+  'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
+  '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
+  '[{"id":"1","checked":true},{"id":"2","checked":false},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
+  null, 'a/signatures/hw-fail-check.png', null
+)$$);
+
+-- Utgånget certifikat nekas
+select pg_temp.fails($$select create_hot_work_permit_atomic(
+  '0000000a-0000-0000-0000-00000000000a', 'HA-2026-001', 'Verkstad Hall A', '135 MAG',
+  '2026-10-26T07:00:00Z', '2026-10-26T16:00:00Z',
+  'Wilma', 'HA-1', '2025-01-01', 'manual_id06_portal',
+  'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
+  '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
+  '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
+  null, 'a/signatures/hw-fail-exp.png', null
+)$$);
+
+-- 3. Klientinput kan inte sätta external_api som källa
+select pg_temp.fails($$select create_hot_work_permit_atomic(
+  '0000000a-0000-0000-0000-00000000000a', 'HA-2026-001', 'Verkstad Hall A', '135 MAG',
+  '2026-10-26T07:00:00Z', '2026-10-26T16:00:00Z',
+  'Wilma', 'HA-1', '2028-12-31', 'external_api',
+  'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
+  '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
+  '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
+  null, 'a/signatures/hw-fail-ext.png', null
+)$$);
+
+-- 4. Atomisk transaktion: Om signaturen är ogiltig (t.ex. saknar /signatures/ i sökväg) rullas även tillståndet tillbaka
+select pg_temp.fails($$select create_hot_work_permit_atomic(
+  '0000000a-0000-0000-0000-00000000000a', 'HA-2026-ATOMIC-FAIL', 'Verkstad Hall A', '135 MAG',
+  '2026-10-26T07:00:00Z', '2026-10-26T16:00:00Z',
+  'Wilma', 'HA-1', '2028-12-31', 'manual_id06_portal',
+  'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
+  '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
+  '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
+  null, 'invalid-path-without-bucket.png', null
+)$$);
+select pg_temp.check((select count(*) from hot_work_permits where permit_number = 'HA-2026-ATOMIC-FAIL') = 0, 'atomisk rollback om signatur misslyckas');
+
+-- 5. Arbetsledare skapar giltigt tillstånd atomiskt med signatur
+select pg_temp.check(create_hot_work_permit_atomic(
+  '0000000a-0000-0000-0000-00000000000a', 'HA-2026-001', 'Verkstad Hall A', '135 MAG',
+  '2026-10-26T07:00:00Z', '2026-10-26T16:00:00Z',
+  'Wilma', 'HA-1', '2028-12-31', 'manual_id06_portal',
+  'Sven', 'HA-2', '2028-12-31', 'manual_sbf_portal',
+  '2x6kg', 'SBF 2023:1 (minst 60 min)', 60,
+  '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
+  'Initial notering', 'a/signatures/hw-issue-1.png', 'iphash1'
+) is not null, 'arbetsledare skapar tillstånd atomiskt');
+
+-- Verifiera att manuellt kontrollerat certifikat har operator_verification_mode = manual_check
+select pg_temp.check((select operator_verification_mode = 'manual_check' from hot_work_permits where permit_number = 'HA-2026-001'), 'manuell kontroll markeras som manual_check');
+
+-- 6. Signaturbild kan inte återanvändas på en annan post (signatures_unique_image_idx)
+select pg_temp.fails($$insert into signatures (record_type, record_id, signature_image_url)
+  select 'hot_work', id, 'a/signatures/hw-issue-1.png' from hot_work_permits where permit_number = 'HA-2026-001'$$);
+
+-- 7. Kritiska fält på aktivt tillstånd är låsta och kan inte ändras efter utfärdande
+select pg_temp.fails($$update hot_work_permits set workplace_location = 'Annan plats' where permit_number = 'HA-2026-001'$$);
+select pg_temp.fails($$update hot_work_permits set post_watch_minutes = 15 where permit_number = 'HA-2026-001'$$);
+select pg_temp.fails($$update hot_work_permits set operator_cert_id = 'HACK' where permit_number = 'HA-2026-001'$$);
+select pg_temp.fails($$update hot_work_permits set fire_watch_user_id = '00000000-0000-0000-0000-0000000000a4' where permit_number = 'HA-2026-001'$$);
+
+-- 7b. Negativa tester: Direkt UPDATE kan inte förfalska livscykel- eller statusövergångar (bypass av RPC)
+-- Svetsare (icke-arbetsledare) nekas direkt UPDATE helt av RLS hot_work_permits_update (0 rader uppdateras)
+select pg_temp.login('00000000-0000-0000-0000-0000000000a3');
+update hot_work_permits set notes = 'Svetsare ändrar notering', status = 'completed' where permit_number = 'HA-2026-001';
+select pg_temp.check((select notes from hot_work_permits where permit_number = 'HA-2026-001') = 'Initial notering', 'svetsare kan inte ändra notering på tillstånd via direkt UPDATE');
+select pg_temp.check((select status from hot_work_permits where permit_number = 'HA-2026-001') = 'active', 'svetsare kan inte ändra status via direkt UPDATE');
+update hot_work_permits set post_watch_completed_at = now(), revoked_at = now() where permit_number = 'HA-2026-001';
+select pg_temp.check((select post_watch_completed_at from hot_work_permits where permit_number = 'HA-2026-001') is null, 'svetsare kan inte ändra post_watch_completed_at');
+select pg_temp.check((select revoked_at from hot_work_permits where permit_number = 'HA-2026-001') is null, 'svetsare kan inte ändra revoked_at');
+
+-- Arbetsledare har UPDATE-behörighet för icke-kritiska metadata (notes), men direkt UPDATE av skyddade fält nekas av trigger
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+select pg_temp.fails($$update hot_work_permits set status = 'completed' where permit_number = 'HA-2026-001'$$);
+select pg_temp.fails($$update hot_work_permits set work_ended_at = now() where permit_number = 'HA-2026-001'$$);
+select pg_temp.fails($$update hot_work_permits set post_watch_completed_at = now() where permit_number = 'HA-2026-001'$$);
+select pg_temp.fails($$update hot_work_permits set revoked_at = now(), revoked_reason = 'faked' where permit_number = 'HA-2026-001'$$);
+-- Arbetsledare kan dock uppdatera tillåtna fria fält (t.ex. notes):
+update hot_work_permits set notes = 'Uppdaterad notering från arbetsledare' where permit_number = 'HA-2026-001';
+select pg_temp.check((select notes from hot_work_permits where permit_number = 'HA-2026-001') = 'Uppdaterad notering från arbetsledare', 'arbetsledare kan uppdatera fria noteringar');
+
+-- 8. Efterbevakning kan inte slutföras innan work_ended_at har registrerats
+select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
+  (select id from hot_work_permits where permit_number = 'HA-2026-001'),
+  'a/signatures/hw-early.png', 'För tidigt', null
+)$$);
+
+-- 9. Starta efterbevakning (work_ended_at sätts till servertid now())
+select pg_temp.check(start_hot_work_fire_watch_atomic(
+  (select id from hot_work_permits where permit_number = 'HA-2026-001')
+) is not null, 'startar efterbevakning');
+
+-- 10. Efterbevakning kan inte slutföras innan hela post_watch_minutes (60 min) har passerat enligt servertid
+select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
+  (select id from hot_work_permits where permit_number = 'HA-2026-001'),
+  'a/signatures/hw-before-60m.png', 'Innan 60 min', null
+)$$);
+
+-- 11. Brandvaktens identitet & behörighetskontroll:
+-- Skapa två tillstånd:
+-- HA-2026-002: extern brandvakt (fire_watch_user_id is null)
+-- HA-2026-003: utsedd intern brandvakt = Svetsare A4 (00000000-0000-0000-0000-0000000000a4)
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+insert into hot_work_permits (
+  id, project_id, permit_number, workplace_location, work_method, valid_from, valid_until,
+  issuer_id, operator_name, operator_cert_id, operator_cert_valid_until, operator_cert_source,
+  fire_watch_name, fire_watch_cert_id, fire_watch_cert_source, fire_watch_user_id, extinguisher_spec,
+  post_watch_regulation, post_watch_minutes, work_ended_at, checklist, created_by
+) values (
+  '0000000a-0000-0000-0000-0000000000b2', '0000000a-0000-0000-0000-00000000000a', 'HA-2026-002',
+  'Verkstad Hall B', '135 MAG', now() - interval '4 hours', now() + interval '4 hours',
+  '00000000-0000-0000-0000-0000000000a2', 'Wilma', 'HA-1', (now() + interval '1 year')::date, 'manual_id06_portal',
+  'Sven Extern', 'HA-2', 'manual_sbf_portal', null, '2x6kg',
+  'SBF 2023:1 (minst 60 min)', 60, now() - interval '65 minutes',
+  '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
+  '00000000-0000-0000-0000-0000000000a2'
+), (
+  '0000000a-0000-0000-0000-0000000000b3', '0000000a-0000-0000-0000-00000000000a', 'HA-2026-003',
+  'Montagebås Hall C', '111 MMA', now() - interval '4 hours', now() + interval '4 hours',
+  '00000000-0000-0000-0000-0000000000a2', 'Wilma', 'HA-1', (now() + interval '1 year')::date, 'manual_id06_portal',
+  'Svetsare A4', 'HA-3', 'manual_sbf_portal', '00000000-0000-0000-0000-0000000000a4', '2x6kg',
+  'SBF 2023:1 (minst 60 min)', 60, now() - interval '65 minutes',
+  '[{"id":"1","checked":true},{"id":"2","checked":true},{"id":"3","checked":true},{"id":"4","checked":true},{"id":"5","checked":true},{"id":"6","checked":true}]'::jsonb,
+  '00000000-0000-0000-0000-0000000000a2'
+);
+
+-- Test 11a: Extern brandvakt (HA-2026-002)
+-- En vanlig svetsare (A3) får INTE signera/slutföra för extern brandvakt (kräver arbetsledare/admin attestering)
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-0000000000a3');
+select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
+  '0000000a-0000-0000-0000-0000000000b2',
+  'a/signatures/hw-complete-ext-by-welder.png',
+  'Svetsare försöker stänga extern brandvakt',
+  null
+)$$);
+
+-- Arbetsledare (A2) får däremot attestera och signera efterbevakning för extern brandvakt
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+select complete_hot_work_fire_watch_atomic(
+  '0000000a-0000-0000-0000-0000000000b2',
+  'a/signatures/hw-complete-ext-by-mgr.png',
+  'Arbetsledare attesterar extern efterbevakning klar',
+  'iphash-ext'
+);
+select pg_temp.check((select status = 'completed' and post_watch_completed_by = '00000000-0000-0000-0000-0000000000a2' from hot_work_permits where id = '0000000a-0000-0000-0000-0000000000b2'), 'arbetsledare kan attestera extern efterbevakning');
+
+-- Test 11b: Intern brandvakt (HA-2026-003, utsedd = Svetsare A4)
+-- En annan svetsare (A3) i samma företag får INTE slutföra/signera A4:s efterbevakning
+select pg_temp.login('00000000-0000-0000-0000-0000000000a3');
+select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
+  '0000000a-0000-0000-0000-0000000000b3',
+  'a/signatures/hw-complete-imposter.png',
+  'Svetsare A3 försöker signera brandvakt A4',
+  null
+)$$);
+
+-- Den utsedda brandvakten (Svetsare A4) kan slutföra och signera
+select pg_temp.login('00000000-0000-0000-0000-0000000000a4');
+select complete_hot_work_fire_watch_atomic(
+  '0000000a-0000-0000-0000-0000000000b3',
+  'a/signatures/hw-complete-a4.png',
+  'Efterbevakning utförd och klar av utsedd brandvakt A4',
+  'iphash-a4'
+);
+select pg_temp.check((select status = 'completed' and post_watch_completed_by = '00000000-0000-0000-0000-0000000000a4' from hot_work_permits where id = '0000000a-0000-0000-0000-0000000000b3'), 'utsedd brandvakt A4 slutför efterbevakning');
+
+-- 12. Redan slutfört tillstånd kan inte slutföras igen eller ändras
+select pg_temp.fails($$select complete_hot_work_fire_watch_atomic(
+  '0000000a-0000-0000-0000-0000000000b2',
+  'a/signatures/hw-complete-dup.png',
+  'Dubbel',
+  null
+)$$);
+select pg_temp.fails($$update hot_work_permits set notes = 'Ändring efter avslut' where id = '0000000a-0000-0000-0000-0000000000b2'$$);
+
+-- 13. Återkallelse: Svetsare får inte återkalla, men arbetsledare får återkalla aktivt tillstånd med orsak
+select pg_temp.login('00000000-0000-0000-0000-0000000000a3');
+select pg_temp.fails($$select revoke_hot_work_permit_atomic(
+  (select id from hot_work_permits where permit_number = 'HA-2026-001'),
+  'Svetsare försöker återkalla'
+)$$);
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+select pg_temp.fails($$select revoke_hot_work_permit_atomic(
+  (select id from hot_work_permits where permit_number = 'HA-2026-001'),
+  '   '
+)$$);
+select revoke_hot_work_permit_atomic(
+  (select id from hot_work_permits where permit_number = 'HA-2026-001'),
+  'Brandfarlig gas upptäckt i intilliggande utrymme'
+);
+select pg_temp.check((select status = 'revoked' and revoked_at is not null and revoked_by = '00000000-0000-0000-0000-0000000000a2' from hot_work_permits where permit_number = 'HA-2026-001'), 'arbetsledare återkallar tillstånd');
+
+-- 14. Företag B ser inga Heta Arbeten-tillstånd från A och kan inte anropa assert_same_company för Företag A
+select pg_temp.login('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.check((select count(*) from hot_work_permits) = 0, 'företag B ser inga Heta Arbeten-tillstånd från A');
+select pg_temp.fails($$select assert_same_company('00000000-0000-0000-0000-0000000000a1', '0000000a-0000-0000-0000-000000000000')$$);
+
+reset role;
+-- 15. Signaturer är oföränderliga även för privilegierad roll (signatures_immutable trigger)
+select pg_temp.fails($$update signatures set signed_at = '2000-01-01' where record_type = 'hot_work'$$);
+
 select 'ALLA KONTROLLER OK' as resultat;
 rollback;

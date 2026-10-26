@@ -94,8 +94,8 @@ export function StatusChoice({
         {options.map(([v, text]) => (
           <label
             key={v}
-            className={`flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-3 text-center text-sm font-semibold ${
-              value === v ? 'border-accent bg-accent/10 text-accent-dark' : 'border-line bg-surface'
+            className={`flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-3 text-center text-sm font-semibold transition-colors ${
+              value === v ? 'border-accent bg-accent/10 text-accent-dark' : 'border-line bg-surface hover:bg-canvas'
             }`}
           >
             <input
@@ -123,5 +123,59 @@ export function Suggestions({ id, values }: { id: string; values: string[] }) {
         <option key={v} value={v} />
       ))}
     </datalist>
+  )
+}
+
+// Taktila snabbchips (One-Tap Presets) som stöder både DOM-input (targetName) och React state (onSelect).
+export function QuickChips({
+  targetName,
+  values,
+  items,
+  currentValue,
+  onSelect,
+}: {
+  targetName?: string
+  values?: string[]
+  items?: string[]
+  currentValue?: string
+  onSelect?: (val: string) => void
+}) {
+  const list = values ?? items ?? []
+  if (!list.length) return null
+
+  function applyValue(val: string) {
+    if (onSelect) {
+      onSelect(val)
+    }
+    if (targetName) {
+      const el = document.getElementById(targetName) as HTMLInputElement | HTMLTextAreaElement | null
+      if (!el) return
+      el.value = val
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+      el.focus()
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap gap-1.5 pt-1">
+      {list.map((v) => {
+        const active = currentValue !== undefined && currentValue === v
+        return (
+          <button
+            key={v}
+            type="button"
+            onClick={() => applyValue(v)}
+            className={`min-h-9 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+              active
+                ? 'border-accent bg-accent text-white'
+                : 'border-line bg-canvas text-ink hover:border-accent hover:bg-accent/10 active:bg-accent active:text-white'
+            }`}
+          >
+            {v}
+          </button>
+        )
+      })}
+    </div>
   )
 }

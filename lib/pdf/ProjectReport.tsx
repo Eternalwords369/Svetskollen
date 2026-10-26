@@ -124,6 +124,7 @@ export function ProjectReport({ data, images }: { data: PdfData; images: PdfImag
         <Text style={s.title}>
           {data.project.number} · {data.project.title}
         </Text>
+
         <View style={s.grid}>
           {[
             ['Kund', data.project.customer],
@@ -147,7 +148,14 @@ export function ProjectReport({ data, images }: { data: PdfData; images: PdfImag
         <Section title="Materialkontroller" records={data.materials} images={images} empty="Inga materialkontroller registrerade." />
         <Section title="Svetsprotokoll" records={data.weldReports} images={images} empty="Inga svetsprotokoll registrerade." />
         <Section title="Avvikelser och åtgärder" records={data.deviations} images={images} empty="Inga avvikelser registrerade." />
-
+        {data.hotWorkPermits.length > 0 && (
+          <Section
+            title="Heta Arbeten-tillstånd (SBF 2023)"
+            records={data.hotWorkPermits}
+            images={images}
+            empty="Inga Heta Arbeten-tillstånd registrerade."
+          />
+        )}
       </Page>
     </Document>
   )

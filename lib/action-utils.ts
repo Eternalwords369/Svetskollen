@@ -28,7 +28,7 @@ export async function guard(fn: () => Promise<ActionResult>): Promise<ActionResu
   }
 }
 
-async function ipHash() {
+export async function ipHash() {
   const h = await headers()
   const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || 'unknown'
   return createHash('sha256').update(`${process.env.IP_HASH_SECRET ?? ''}:${ip}`).digest('hex')
