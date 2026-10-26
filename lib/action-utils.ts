@@ -2,10 +2,8 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 import { headers } from 'next/headers'
 import { AuthError } from './auth'
-import type { ActionResult, RecordType } from './types'
-import type { createClient } from './supabase/server'
+import type { ActionResult } from './types'
 
-type Db = Awaited<ReturnType<typeof createClient>>
 type PgError = { code?: string; message: string }
 
 // Översätter databasfel till begripliga meddelanden. Triggers skriver redan på svenska.
@@ -28,15 +26,16 @@ export async function guard(fn: () => Promise<ActionResult>): Promise<ActionResu
   }
 }
 
-async function ipHash() {
-  const h = await headers()
-  const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || 'unknown'
-  return createHash('sha256').update(`${process.env.IP_HASH_SECRET ?? ''}:${ip}`).digest('hex')
+// Utan hemligt salt går IP-hashen att gissa fram, så produktion vägrar signera utan det.
+function ipHashSecret() {
+  const secret = process.env.IP_HASH_SECRET ?? ''
+  if (secret.length >= 32) return secret
+  if (process.env.NODE_ENV === 'production') throw new Error('IP_HASH_SECRET saknas eller är kortare än 32 tecken')
+  return secret
 }
 
-export async function insertSignature(db: Db, recordType: RecordType, recordId: string, imagePath: string) {
-  const { error } = await db
-    .from('signatures')
-    .insert({ record_type: recordType, record_id: recordId, signature_image_url: imagePath, ip_hash: await ipHash() })
-  return error
+export async function ipHash() {
+  const h = await headers()
+  const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || 'unknown'
+  return createHash('sha256').update(`${ipHashSecret()}:${ip}`).digest('hex')
 }

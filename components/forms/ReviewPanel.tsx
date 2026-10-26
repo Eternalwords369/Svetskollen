@@ -1,16 +1,21 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { reviewRecord } from '@/app/actions/records'
-import { SignaturePad, type SignatureHandle } from '@/components/SignaturePad'
+import {
+  SESSION_SIG_KEY,
+  SignaturePad,
+  uploadCachedSignature,
+  type SignatureHandle,
+} from '@/components/SignaturePad'
 import { Button, Field, FormMessage } from '@/components/ui'
 import { statusLabel } from '@/lib/labels'
 import { requiresSignature } from '@/lib/permissions'
 import { StatusChoice, TextArea } from './fields'
 import { useSubmit } from './use-submit'
 
-// Arbetsledarens granskning av en material- eller svetspost.
+// Arbetsledarens granskning av en material- eller svetspost, inklusive 1-klicks snabbgranskning med sparad signatur.
 export function ReviewPanel({
   recordType,
   recordId,
@@ -23,15 +28,57 @@ export function ReviewPanel({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState('approved')
+  const [hasCachedSig, setHasCachedSig] = useState(false)
   const { pending, errors, message, submit } = useSubmit()
   const signature = useRef<SignatureHandle>(null)
   const options = recordType === 'material' ? ['approved', 'deviation'] : ['approved', 'rework', 'deviation']
 
+  useEffect(() => {
+    try {
+      setHasCachedSig(!!sessionStorage.getItem(SESSION_SIG_KEY))
+    } catch {}
+  }, [open])
+
+  function quickApproveWithSavedSignature() {
+    submit(
+      async () => {
+        const signature_path = await uploadCachedSignature(companyId)
+        if (!signature_path) {
+          setOpen(true)
+          return { ok: false, message: 'Signera första gången i rutan nedan för att aktivera 1-klickssignering.' }
+        }
+        return reviewRecord({
+          record_type: recordType,
+          record_id: recordId,
+          status: 'approved',
+          notes: null,
+          signature_path,
+        })
+      },
+      () => {
+        setOpen(false)
+        router.refresh()
+      },
+    )
+  }
+
   if (!open)
     return (
-      <Button variant="secondary" onClick={() => setOpen(true)} className="w-full sm:w-auto">
-        Granska
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {hasCachedSig && (
+          <Button
+            type="button"
+            disabled={pending}
+            onClick={quickApproveWithSavedSignature}
+            className="w-full sm:w-auto bg-ok hover:bg-ok/90 text-white"
+          >
+            {pending ? 'Signerar…' : '✓ Godkänn & signera (1 klick)'}
+          </Button>
+        )}
+        <Button variant="secondary" onClick={() => setOpen(true)} className="w-full sm:w-auto">
+          Granska
+        </Button>
+      </div>
     )
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {

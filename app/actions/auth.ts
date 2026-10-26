@@ -9,8 +9,17 @@ export async function login(_prev: ActionResult | null, formData: FormData): Pro
   const parsed = parse(loginSchema, Object.fromEntries(formData))
   if (parsed.error) return parsed.error
   const supabase = await createClient()
-  const { error } = await supabase.auth.signInWithPassword(parsed.data)
-  if (error) return { ok: false, message: 'Fel e-postadress eller lösenord' }
+  const { data, error } = await supabase.auth.signInWithPassword(parsed.data)
+  if (error) {
+    if (error.code === 'user_banned') return { ok: false, message: 'Kontot är avaktiverat. Kontakta din administratör.' }
+    return { ok: false, message: 'Fel e-postadress eller lösenord' }
+  }
+  // RLS döljer profilen för avaktiverade konton.
+  const { data: profile } = await supabase.from('users').select('id').eq('id', data.user.id).maybeSingle()
+  if (!profile) {
+    await supabase.auth.signOut()
+    return { ok: false, message: 'Kontot är avaktiverat. Kontakta din administratör.' }
+  }
   redirect('/dashboard')
 }
 

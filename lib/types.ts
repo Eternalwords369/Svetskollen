@@ -6,6 +6,21 @@ export const DEVIATION_STATUSES = ['open', 'in_progress', 'resolved', 'closed'] 
 export const DISPOSITIONS = ['accept', 'repair', 'scrap', 'contact_customer'] as const
 export const CERTIFICATE_TYPES = ['2.1', '2.2', '3.1', '3.2'] as const
 export const DEVIATION_TYPES = ['material', 'weld', 'dimension', 'documentation', 'other'] as const
+export const HOT_WORK_STATUSES = ['active', 'completed', 'revoked'] as const
+export const HOT_WORK_MANUAL_CERT_SOURCES = [
+  'manual_id06_portal',
+  'manual_sbf_portal',
+  'manual_physical_card',
+] as const
+export const HOT_WORK_CERT_SOURCES = [
+  ...HOT_WORK_MANUAL_CERT_SOURCES,
+  'external_api',
+] as const
+export const HOT_WORK_VERIFICATION_MODES = [
+  'unverified',
+  'manual_check',
+  'external_verified',
+] as const
 
 export type Role = (typeof ROLES)[number]
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
@@ -13,7 +28,11 @@ export type MaterialStatus = (typeof MATERIAL_STATUSES)[number]
 export type WeldStatus = (typeof WELD_STATUSES)[number]
 export type DeviationStatus = (typeof DEVIATION_STATUSES)[number]
 export type Disposition = (typeof DISPOSITIONS)[number]
-export type RecordType = 'material' | 'weld_report' | 'deviation'
+export type HotWorkStatus = (typeof HOT_WORK_STATUSES)[number]
+export type HotWorkManualCertSource = (typeof HOT_WORK_MANUAL_CERT_SOURCES)[number]
+export type HotWorkCertSource = (typeof HOT_WORK_CERT_SOURCES)[number]
+export type HotWorkVerificationMode = (typeof HOT_WORK_VERIFICATION_MODES)[number]
+export type RecordType = 'material' | 'weld_report' | 'deviation' | 'hot_work'
 
 export type Company = { id: string; name: string; org_number: string | null; logo_url: string | null }
 
@@ -23,6 +42,7 @@ export type AppUser = {
   full_name: string
   role: Role
   company_id: string
+  deactivated_at?: string | null
 }
 
 export type Project = {
@@ -90,6 +110,55 @@ export type Deviation = {
   responsible_user_id: string | null
   status: DeviationStatus
   resolved_at: string | null
+  created_by: string | null
+  created_at: string
+}
+
+export type HotWorkSafetyItem = {
+  id: string
+  ruleNumber: string
+  label: string
+  checked: boolean
+}
+
+export type HotWorkPermitRecord = {
+  id: string
+  company_id: string
+  project_id: string
+  permit_number: string
+  workplace_location: string
+  work_method: string
+  valid_from: string
+  valid_until: string
+  issuer_id: string | null
+  operator_name: string
+  operator_cert_id: string
+  operator_cert_valid_until: string
+  operator_cert_source: HotWorkCertSource
+  operator_verification_mode: HotWorkVerificationMode
+  operator_cert_verified_by: string | null
+  operator_cert_verified_at: string
+  fire_watch_name: string
+  fire_watch_cert_id: string
+  fire_watch_cert_valid_until: string | null
+  fire_watch_cert_source: HotWorkCertSource
+  fire_watch_verification_mode: HotWorkVerificationMode
+  fire_watch_cert_verified_by: string | null
+  fire_watch_cert_verified_at: string
+  fire_watch_user_id?: string | null
+  extinguisher_spec: string
+  post_watch_regulation: string
+  post_watch_minutes: number
+  work_ended_at: string | null
+  post_watch_completed_at: string | null
+  post_watch_completed_by: string | null
+  post_watch_notes: string | null
+  revoked_at: string | null
+  revoked_by: string | null
+  revoked_reason: string | null
+  checklist: HotWorkSafetyItem[]
+  status: HotWorkStatus
+  notes: string | null
   created_by: string | null
   created_at: string
 }

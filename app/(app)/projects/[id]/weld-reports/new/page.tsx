@@ -12,7 +12,7 @@ export default async function NewWeldReportPage({ params }: { params: Promise<{ 
   const user = await requireUser()
   const { db, project } = await getProjectOr404(id)
   const [{ data: colleagues }, settings] = await Promise.all([
-    db.from('users').select('id, full_name').order('full_name'),
+    db.from('users').select('id, full_name').is('deactivated_at', null).order('full_name'),
     getFormSettings(db, user.company_id),
   ])
   return (

@@ -18,8 +18,10 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getUser()
   const isLogin = request.nextUrl.pathname.startsWith('/login')
+  // ?inaktiv: inloggad men avaktiverad; stanna på inloggningssidan i stället för att loopa.
+  const inactive = isLogin && request.nextUrl.searchParams.has('inaktiv')
   if (!data.user && !isLogin) return NextResponse.redirect(new URL('/login', request.url))
-  if (data.user && (isLogin || request.nextUrl.pathname === '/'))
+  if (data.user && !inactive && (isLogin || request.nextUrl.pathname === '/'))
     return NextResponse.redirect(new URL('/dashboard', request.url))
   return response
 }

@@ -27,10 +27,14 @@ export function DeviationStatusPanel({
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [status, setStatus] = useState<string>(allowed[0])
+  const [chosen, setStatus] = useState<string>(allowed[0])
+  // Efter ett statusbyte uppdateras allowed men state ligger kvar; fall tillbaka på första tillåtna.
+  const status = allowed.includes(chosen as DeviationStatus) ? chosen : allowed[0]
   const { pending, errors, message, submit } = useSubmit()
   const signature = useRef<SignatureHandle>(null)
   const finishing = status === 'resolved' || status === 'closed'
+  // Från löst kan avvikelsen bara stängas; åtgärd och ansvarig är då låsta i databasen.
+  const locked = allowed.length === 1 && allowed[0] === 'closed'
 
   if (!open)
     return (
@@ -65,11 +69,20 @@ export function DeviationStatusPanel({
         options={allowed.map((s) => [s, statusLabel[s]])}
         error={errors.status}
       />
-      <TextArea name="action" label="Åtgärd" required={finishing} defaultValue={action ?? ''} error={errors.action} />
+      <TextArea
+        name="action"
+        label="Åtgärd"
+        required={finishing}
+        readOnly={locked}
+        defaultValue={action ?? ''}
+        error={errors.action}
+      />
+      {locked && <input type="hidden" name="responsible_user_id" value={responsibleId ?? ''} />}
       <SelectField
-        name="responsible_user_id"
+        name={locked ? 'responsible_user_id_display' : 'responsible_user_id'}
         label="Ansvarig"
         required={finishing}
+        disabled={locked}
         placeholder="Välj…"
         defaultValue={responsibleId ?? ''}
         options={colleagues.map((c) => [c.id, c.full_name])}

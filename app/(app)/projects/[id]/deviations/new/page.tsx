@@ -18,7 +18,7 @@ export default async function NewDeviationPage({
   const user = await requireUser()
   const { db, project } = await getProjectOr404(id)
   const [colleagues, materials, welds, settings] = await Promise.all([
-    db.from('users').select('id, full_name').order('full_name'),
+    db.from('users').select('id, full_name').is('deactivated_at', null).order('full_name'),
     db.from('materials').select('id, material_type, grade, charge_number').eq('project_id', id).order('created_at'),
     db.from('weld_reports').select('id, drawing_position, wps_reference').eq('project_id', id).order('created_at'),
     getFormSettings(db, user.company_id),

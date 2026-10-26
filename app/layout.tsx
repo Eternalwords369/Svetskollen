@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://app.svetskollen.se'),
   title: { default: 'Svetskollen', template: '%s – Svetskollen' },
   description: 'Digital egenkontroll för svets- och legoverkstäder',
 }

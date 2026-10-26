@@ -3,6 +3,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { deflateSync } from 'node:zlib'
 import { existsSync, readFileSync } from 'node:fs'
+import { assertSafeSeedEnvironment } from '../lib/seed-guard'
 
 for (const file of ['.env.local', '.env']) {
   if (!existsSync(file)) continue
@@ -12,12 +13,9 @@ for (const file of ['.env.local', '.env']) {
   }
 }
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-if (!url || !key) throw new Error('Sätt NEXT_PUBLIC_SUPABASE_URL och SUPABASE_SERVICE_ROLE_KEY i .env.local')
+const { supabaseUrl: url, serviceRoleKey: key, seedPassword: PASSWORD } = assertSafeSeedEnvironment(process.env)
 
 const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-const PASSWORD = 'Svetskollen-demo-2026'
 const COMPANY = 'Demo Svets & Smide AB'
 
 async function must<T>(p: PromiseLike<{ data: T; error: unknown }>, what: string): Promise<NonNullable<T>> {
@@ -229,7 +227,12 @@ async function main() {
     description: 'Hålbild i ok förskjuten 2 mm mot ritning L-220.',
   })
 
-  console.log(`\nKlart! ${COMPANY} är skapat.\nLösenord för alla demokonton: ${PASSWORD}\n`)
+  // Ett slumpat lösenord finns ingen annanstans, så det måste skrivas ut för att gå att logga in.
+  const generated = !process.env.SEED_DEMO_PASSWORD?.trim()
+  console.log(
+    `\nKlart! ${COMPANY} är skapat. ` +
+      (generated ? `Slumpat lösenord för alla demokonton: ${PASSWORD}\n` : 'Lösenord enligt SEED_DEMO_PASSWORD.\n'),
+  )
   for (const [email, name, role] of people) console.log(`  ${role.padEnd(10)} ${email.padEnd(38)} ${name}`)
 }
 

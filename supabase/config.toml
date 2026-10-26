@@ -24,5 +24,6 @@ site_url = "http://localhost:3000"
 enable_signup = false
 
 [auth.email]
-enable_signup = false
+# Måste vara true: false stänger av hela e-postinloggningen. Självregistrering stoppas av auth.enable_signup ovan.
+enable_signup = true
 enable_confirmations = false
