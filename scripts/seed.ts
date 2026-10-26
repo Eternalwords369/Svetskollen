@@ -227,7 +227,12 @@ async function main() {
     description: 'Hålbild i ok förskjuten 2 mm mot ritning L-220.',
   })
 
-  console.log(`\nKlart! ${COMPANY} är skapat. Lösenord satt via miljövariabel (loggas ej i klartext).\n`)
+  // Ett slumpat lösenord finns ingen annanstans, så det måste skrivas ut för att gå att logga in.
+  const generated = !process.env.SEED_DEMO_PASSWORD?.trim()
+  console.log(
+    `\nKlart! ${COMPANY} är skapat. ` +
+      (generated ? `Slumpat lösenord för alla demokonton: ${PASSWORD}\n` : 'Lösenord enligt SEED_DEMO_PASSWORD.\n'),
+  )
   for (const [email, name, role] of people) console.log(`  ${role.padEnd(10)} ${email.padEnd(38)} ${name}`)
 }
 

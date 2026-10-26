@@ -1,9 +1,11 @@
 import { renderToBuffer } from '@react-pdf/renderer'
-import { AuthError, requireUser } from '@/lib/auth'
+import { AuthError, assertUser } from '@/lib/auth'
 import { getProjectBundle } from '@/lib/data'
 import { buildPdfData, pdfImagePaths, type PdfFilter } from '@/lib/pdf-data'
 import { ProjectReport, type PdfImages } from '@/lib/pdf/ProjectReport'
 import { createClient } from '@/lib/supabase/server'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export async function GET(
   request: Request,
@@ -12,7 +14,7 @@ export async function GET(
   const { id } = await params
   let user
   try {
-    user = await requireUser(['admin', 'supervisor'])
+    user = await assertUser(['admin', 'supervisor'])
   } catch (e) {
     return new Response(e instanceof AuthError ? e.message : 'Ej behörig', { status: 403 })
   }
@@ -21,7 +23,7 @@ export async function GET(
   const filterType = url.searchParams.get('type') as PdfFilter['type'] | null
   const recordId = url.searchParams.get('recordId')
   const filter: PdfFilter | undefined =
-    filterType && recordId && ['material', 'weld', 'deviation', 'hot_work'].includes(filterType)
+    filterType && recordId && UUID.test(recordId) && ['material', 'weld', 'deviation', 'hot_work'].includes(filterType)
       ? { type: filterType, recordId }
       : undefined
 

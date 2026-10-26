@@ -16,6 +16,8 @@ Digital egenkontroll för svets- och legoverkstäder. Verkstadspersonal registre
 | Skapa och ändra projekt | | ✓ | ✓ |
 | Exportera PDF | | ✓ | ✓ |
 | Läsa audit-logg | | ✓ | ✓ |
+| Utfärda och återkalla tillstånd för heta arbeten (med signatur) | | ✓ | ✓ |
+| Starta och signera efterbevakning som utsedd brandvakt | ✓ | ✓ | ✓ |
 | Användare, roller, företagsuppgifter och formulärinställningar, ta bort poster | | | ✓ |
 
 Reglerna gäller i tre lager:
@@ -53,6 +55,9 @@ cp .env.example .env.local
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publik anon-/publishable-nyckel |
 | `SUPABASE_SERVICE_ROLE_KEY` | Hemlig. Används bara server-side för att skapa konton och i seed-skriptet |
 | `IP_HASH_SECRET` | Slumpsträng som saltar IP-hashen vid signering: `openssl rand -hex 32` |
+| `ALLOW_LOCAL_SEED` | `true` bara lokalt/test. Krävs för att seed-skriptet ska köras |
+| `SEED_DEMO_PASSWORD` | Lösenord för demokontona, minst 16 tecken. Alternativt `SEED_GENERATE_RANDOM_PASSWORD=true` |
+| `HOT_WORK_EXTERNAL_VERIFY_*` | Valfri extern certifikatverifiering för heta arbeten. Lämna avstängd |
 
 ### 3. Installera, seeda och starta
 
@@ -62,7 +67,7 @@ npm run seed     # demoföretag, 6 användare, 2 projekt med exempeldata
 npm run dev      # http://localhost:3000
 ```
 
-Seed-skriptet skriver ut demokontona. Alla har lösenordet `Svetskollen-demo-2026`:
+Seed-skriptet vägrar köra i produktion och kräver `ALLOW_LOCAL_SEED=true`. Alla demokonton får lösenordet från `SEED_DEMO_PASSWORD` (eller ett slumpat som skrivs ut):
 
 | Roll | E-post |
 |---|---|
@@ -131,6 +136,7 @@ scripts/seed.ts
 - **Formulärinställningar** (`companies.form_settings`, admin under *Inställningar → Formulär*):
   - Valfria fält kan göras obligatoriska per formulär, till exempel bilder på svetsprotokoll eller certifikatnummer på material. Kraven gäller i server actions.
   - Förvalslistor för WPS, svetsmetoder och leverantörer visas som förslag i fälten.
+- **Heta arbeten** (`hot_work_permits`): tillståndet låses när det utfärdas. Status, efterbevakning och återkallelse ändras bara via RPC-funktionerna `*_hot_work_*_atomic`, som sparar signatur och statusbyte i samma transaktion och använder databasens klocka. Efterbevakningen kan inte slutföras innan föreskriven tid (standard 60 min) har gått. Se `HOT-WORK-SECURITY-NOTES.md` och `PRODUCTION-READINESS-CHECKLIST.md`.
 - **Utkast:** textfälten i formulären sparas lokalt i webbläsaren medan man skriver och återställs om sidan laddas om. De rensas när posten sparas och tas bort efter 7 dagar. Bilder och signatur sparas inte i utkastet.
 - **Bilder** komprimeras i webbläsaren till max 1600 px och JPEG-kvalitet 0,8 innan de laddas upp direkt till Storage.
 - **PDF:** byggs med `@react-pdf/renderer` på servern, utan Chromium, så det fungerar även serverless. Texten är sökbar. Varje export anropar `register_pdf_export()`, som kontrollerar behörigheten, loggar exporten och returnerar PDF:ens unika dokument-ID. ID:t står på varje sida och kan spåras i `audit_log`.
