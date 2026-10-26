@@ -153,6 +153,27 @@ update companies set form_settings = '{"required": {"material": ["notes"]}}' whe
 select pg_temp.check((select form_settings -> 'required' -> 'material' ->> 0 = 'notes' from companies where id = '0000000a-0000-0000-0000-000000000000'), 'admin ändrar formulärinställningar');
 select pg_temp.fails($$update companies set form_settings = '[]' where id = '0000000a-0000-0000-0000-000000000000'$$);
 
+-- Radering: granskat, signerat eller under hantering går inte att ta bort.
+select pg_temp.fails($$delete from weld_reports where id = '0000000a-0000-0000-0000-0000000000f2'$$); -- godkänd och signerad
+select pg_temp.fails($$delete from materials where id = '0000000a-0000-0000-0000-0000000000e1'$$);    -- granskad, kopplad avvikelse
+select pg_temp.fails($$delete from deviations where id = '0000000a-0000-0000-0000-0000000000d1'$$);   -- stängd
+select pg_temp.fails($$delete from projects where id = '0000000a-0000-0000-0000-00000000000a'$$);     -- kaskad når låsta poster
+select pg_temp.fails($$delete from users where id = '00000000-0000-0000-0000-0000000000a4'$$);        -- avaktivera i stället
+select pg_temp.check((select count(*) from weld_reports where id = '0000000a-0000-0000-0000-0000000000f2') = 1, 'godkänt svetsprotokoll finns kvar');
+-- Ogranskad post utan koppling kan tas bort, liksom ett tomt projekt.
+insert into materials (id, project_id, supplier, delivery_date, material_type, grade, charge_number, certificate_type, photo_urls)
+values ('0000000a-0000-0000-0000-0000000000e7', '0000000a-0000-0000-0000-00000000000a', 'S', '2026-10-20', 'P', 'G', 'C', '3.1', '{x.jpg}');
+delete from materials where id = '0000000a-0000-0000-0000-0000000000e7';
+select pg_temp.check((select count(*) from materials where id = '0000000a-0000-0000-0000-0000000000e7') = 0, 'ogranskad post kan tas bort');
+delete from projects where project_number = 'A-3';
+select pg_temp.check((select count(*) from projects where project_number = 'A-3') = 0, 'tomt projekt kan tas bort');
+-- Lagring: bara logotyper kan tas bort.
+insert into storage.objects (bucket_id, name) values ('attachments', '0000000a-0000-0000-0000-000000000000/logo/gammal.png');
+delete from storage.objects where name = '0000000a-0000-0000-0000-000000000000/logo/gammal.png';
+select pg_temp.check((select count(*) from storage.objects where name = '0000000a-0000-0000-0000-000000000000/logo/gammal.png') = 0, 'admin kan byta logotyp');
+delete from storage.objects where name = '0000000a-0000-0000-0000-000000000000/0000000a-0000-0000-0000-00000000000a/y.jpg';
+select pg_temp.check((select count(*) from storage.objects where name = '0000000a-0000-0000-0000-000000000000/0000000a-0000-0000-0000-00000000000a/y.jpg') = 1, 'foton kan inte tas bort');
+
 -- === Admin B (annat företag) ===
 select pg_temp.login('00000000-0000-0000-0000-0000000000b1');
 select pg_temp.check((select count(*) from projects) = 1, 'företag B ser bara sitt projekt');
@@ -405,6 +426,11 @@ select revoke_hot_work_permit_atomic(
   'Brandfarlig gas upptäckt i intilliggande utrymme'
 );
 select pg_temp.check((select status = 'revoked' and revoked_at is not null and revoked_by = '00000000-0000-0000-0000-0000000000a2' from hot_work_permits where permit_number = 'HA-2026-001'), 'arbetsledare återkallar tillstånd');
+
+-- Tillstånd för heta arbeten kan inte tas bort, inte ens av admin.
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.fails($$delete from hot_work_permits where permit_number = 'HA-2026-001'$$);
+select pg_temp.check((select count(*) from hot_work_permits where permit_number = 'HA-2026-001') = 1, 'tillstånd finns kvar');
 
 -- 14. Företag B ser inga Heta Arbeten-tillstånd från A och kan inte anropa assert_same_company för Företag A
 select pg_temp.login('00000000-0000-0000-0000-0000000000b1');

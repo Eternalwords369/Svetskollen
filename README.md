@@ -19,7 +19,8 @@ Digital egenkontroll för svets- och legoverkstäder. Verkstadspersonal registre
 | Utfärda och återkalla tillstånd för heta arbeten (med signatur) | | ✓ | ✓ |
 | Starta och signera efterbevakning som utsedd brandvakt | ✓ | ✓ | ✓ |
 | Byta eget lösenord | ✓ | ✓ | ✓ |
-| Användare, roller, avaktivering, lösenordsåterställning, företagsuppgifter och formulärinställningar, ta bort poster | | | ✓ |
+| Användare, roller, avaktivering, lösenordsåterställning, företagsuppgifter och formulärinställningar | | | ✓ |
+| Ta bort ogranskade poster, öppna avvikelser utan signatur och tomma projekt | | | ✓ |
 
 Reglerna gäller i tre lager:
 
@@ -148,6 +149,7 @@ scripts/seed.ts
   - Material och svets: innehållet låses när posten granskats, och en godkänd post kan inte ändras alls.
   - Avvikelser: typ, beskrivning, disposition, koppling och bilder låses när hanteringen börjar. En löst avvikelse kan bara stängas, och en stängd är helt låst.
   - `created_by`, `created_at` och projektet kan aldrig ändras.
+- **Inget låst kan tas bort** (`20261028000000_delete_locking.sql`): granskade eller signerade poster, avvikelser som börjat hanteras och poster med kopplad avvikelse går inte att ta bort. Det gäller också när ett projekt tas bort, eftersom borttaget når posterna. Tillstånd för heta arbeten tas aldrig bort, de återkallas. Användare avaktiveras i stället för att tas bort, och i lagringen kan bara logotyper tas bort. Service role omfattas inte, till exempel vid radering enligt GDPR.
 - **Signaturer går inte att ändra.** `user_id` och `signed_at` sätts från inloggad användare och serverns klocka. IP-adressen lagras bara som saltad hash, och i produktion vägrar appen signera om `IP_HASH_SECRET` saknas.
 - **Avaktiverade användare** (`users.deactivated_at`) förlorar all åtkomst direkt, eftersom RLS-funktionerna inte längre ger dem något företag. Inloggningen spärras dessutom i Supabase Auth. Ingen kan ändra sin egen roll eller avaktivera sig själv.
 - **Filer:** en privat bucket `attachments` med sökvägar på formen `<company_id>/<project_id>/…`. Lagringspolicyerna ger bara åtkomst till det egna företagets mapp. Kolumnerna `photo_urls`, `logo_url` och `signature_image_url` innehåller sökvägar, och appen skapar signerade länkar som gäller en timme.
