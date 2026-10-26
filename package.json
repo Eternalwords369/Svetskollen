@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "create-company": "tsx scripts/create-company.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "4.9.0",

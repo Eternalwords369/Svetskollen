@@ -76,6 +76,16 @@ Seed-skriptet vägrar köra i produktion och kräver `ALLOW_LOCAL_SEED=true`. Al
 | Arbetsledare | sara.arbetsledare@demo.example.com, johan.arbetsledare@demo.example.com |
 | Svetsare | mikael.svetsare@demo.example.com, lina.svetsare@demo.example.com |
 
+### Ny kund
+
+Nya företag läggs in med ett skript, mot den miljö som `.env.local` pekar på (i produktion: produktionens URL och service role-nyckel):
+
+```bash
+npm run create-company -- --company "Smide AB" --org 556677-8899 --name "Anna Admin" --email anna@smide.se
+```
+
+Skriptet skapar företaget och dess första admin och skriver ut ett tillfälligt lösenord. Lämna över det personligen. Admin byter lösenordet under *Mitt konto* och lägger själv till sin personal. Går något fel tas allt som hunnit skapas bort igen.
+
 ### Lokalt utan molnprojekt
 
 Kräver Docker.
