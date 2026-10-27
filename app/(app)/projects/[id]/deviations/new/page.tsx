@@ -12,7 +12,7 @@ export default async function NewDeviationPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ material_id?: string; weld_report_id?: string }>
+  searchParams: Promise<{ material_id?: string; weld_report_id?: string; description?: string }>
 }) {
   const [{ id }, sp] = await Promise.all([params, searchParams])
   const user = await requireUser()
@@ -38,6 +38,7 @@ export default async function NewDeviationPage({
         materials={(materials.data ?? []).map((m) => ({ id: m.id, label: `${m.material_type} ${m.grade} – charge ${m.charge_number}` }))}
         weldReports={(welds.data ?? []).map((w) => ({ id: w.id, label: `${w.drawing_position} – ${w.wps_reference}` }))}
         linked={linked}
+        description={sp.description?.slice(0, 2000)}
         settings={settings}
       />
     </>

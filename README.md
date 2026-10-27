@@ -14,6 +14,7 @@ Digital egenkontroll för svets- och legoverkstäder. Verkstadspersonal registre
 | Driva avvikelse som ansvarig, lösa den (med signatur) | ✓ | ✓ | ✓ |
 | Stänga avvikelse | | ✓ | ✓ |
 | Skapa och ändra projekt | | ✓ | ✓ |
+| Skapa och ändra WPS:er (alla läser) | | ✓ | ✓ |
 | Exportera PDF | | ✓ | ✓ |
 | Läsa audit-logg | | ✓ | ✓ |
 | Utfärda och återkalla tillstånd för heta arbeten (med signatur) | | ✓ | ✓ |
@@ -65,7 +66,7 @@ cp .env.example .env.local
 
 ```bash
 npm install
-npm run seed     # demoföretag, 6 användare, 2 projekt med exempeldata
+npm run seed     # demoföretag, 6 användare, 4 WPS:er, 2 projekt med exempeldata
 npm run dev      # http://localhost:3000
 ```
 
@@ -99,7 +100,7 @@ npx supabase db reset  # kör migrationen
 ## Tester
 
 ```bash
-npm test          # Vitest: validering, formulärinställningar, behörigheter, PDF-data och PDF-rendering
+npm test          # Vitest: validering, formulärinställningar, behörigheter, sträckenergi, PDF-data och PDF-rendering
 npm run lint      # TypeScript-kontroll
 ```
 
@@ -126,6 +127,7 @@ lib/
   validation.ts      Zod-scheman (delas av klient och server)
   permissions.ts     rollregler (speglar databasen)
   pdf-data.ts        ren funktion: projektdata → PDF-innehåll
+  heat-input.ts      sträckenergi (EN 1011-1) och kontroll mot WPS
   pdf/               react-pdf-dokumentet
 proxy.ts             sessionsförnyelse och inloggningskrav (Next 16:s ersättare för middleware)
 supabase/
@@ -160,6 +162,34 @@ scripts/seed.ts
 - **Utkast:** textfälten i formulären sparas lokalt i webbläsaren medan man skriver och återställs om sidan laddas om. De rensas när posten sparas och tas bort efter 7 dagar. Bilder och signatur sparas inte i utkastet.
 - **Bilder** komprimeras i webbläsaren till max 1600 px och JPEG-kvalitet 0,8 innan de laddas upp direkt till Storage.
 - **PDF:** byggs med `@react-pdf/renderer` på servern, utan Chromium, så det fungerar även serverless. Texten är sökbar. Varje export anropar `register_pdf_export()`, som kontrollerar behörigheten, loggar exporten och returnerar PDF:ens unika dokument-ID. ID:t står på varje sida och kan spåras i `audit_log`.
+
+## WPS-register och sträckenergi
+
+Arbetsledare och admin lägger upp företagets WPS:er under *Inställningar → WPS-register*: svetsmetod (ISO 4063), materialgrupp och tillåtna intervall för godstjocklek, ström, spänning, sträckenergi, förvärmning och interpasstemperatur. Ett tomt intervall kontrolleras inte. Alla i företaget kan läsa registret.
+
+- **I svetsprotokollet** väljer svetsaren WPS ur registret. `wps_reference` fylls i från WPS:en. För företag utan register finns fritextfältet kvar. Processdata och deformationsdata ligger i hopfällbara sektioner som är stängda som standard. Fälten är valfria, men företaget kan göra dem obligatoriska under *Formulär*.
+- **Sträckenergi** enligt EN 1011-1: Q [kJ/mm] = k · U · I · t / (L · 1000), där t är båglängdstiden i sekunder och L är svetslängden i mm. Svetsaren anger längd och tid, inte hastighet.
+
+  | Metod (ISO 4063) | k |
+  |---|---|
+  | 121 | 1,0 |
+  | 111, 114, 131, 135, 136, 138 | 0,8 |
+  | 141, 15 | 0,6 |
+
+  Okänd metod ger ingen beräkning. Värdet visas live i formuläret. Server action räknar det på nytt, och databasen räknar det en gång till i en trigger, så ett värde från klienten sparas aldrig.
+- **Kontroll mot WPS** (`checkAgainstWps`):
+  - Gränserna är inkluderande. Utanför WPS:en visas en varning direkt i formuläret, men sparningen stoppas inte.
+  - Efter sparning erbjuds en avvikelse med beskrivningen förifylld.
+  - Projektsidan och PDF:en visar processdata och "Inom WPS: Ja/Nej".
+- **Tre lager:**
+  - UI: bara arbetsledare och admin ser registret.
+  - Server actions: Zod och rollkontroll.
+  - Databas:
+    - RLS, `company_id` från inloggad användare och audit-logg.
+    - En sammansatt FK hindrar att en WPS från ett annat företag kopplas.
+    - En inaktiv WPS kan inte väljas.
+- **Revisioner:** en WPS som används i ett svetsprotokoll har låst referens, metod och låsta intervall. Gamla protokoll byter alltså aldrig bedömning i efterhand. Ändrade krav läggs upp som en ny WPS, och den gamla avaktiveras. WPS:er tas inte bort.
+- **Deformationsdata** (deformation, riktningstid, svetsordning, fastspänd) samlas bara in. Ingen logik bygger på den ännu.
 
 ## Produktion: app.svetskollen.se
 

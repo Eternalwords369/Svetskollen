@@ -12,8 +12,8 @@ export default async function AccountPage() {
   return (
     <div className="space-y-8">
       <div>
-        <PageHeader title={user.role === 'admin' ? 'Inställningar' : 'Mitt konto'} />
-        {user.role === 'admin' && <SettingsTabs active="/settings/account" />}
+        <PageHeader title={user.role === 'welder' ? 'Mitt konto' : 'Inställningar'} />
+        {user.role !== 'welder' && <SettingsTabs active="/settings/account" role={user.role} />}
       </div>
 
       <Card>

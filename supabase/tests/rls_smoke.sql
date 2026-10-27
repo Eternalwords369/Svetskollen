@@ -48,6 +48,9 @@ insert into projects (id, company_id, project_number, customer_name, title, crea
   ('0000000b-0000-0000-0000-00000000000a', '0000000b-0000-0000-0000-000000000000', 'B-1', 'Kund B', 'Hemligt', '00000000-0000-0000-0000-0000000000b1');
 insert into weld_reports (id, project_id, drawing_position, wps_reference, welder_id, welding_method, weld_date, visual_inspection_result, created_by) values
   ('0000000a-0000-0000-0000-0000000000f2', '0000000a-0000-0000-0000-00000000000b', 'P1', 'WPS-1', '00000000-0000-0000-0000-0000000000a3', '135', '2026-10-01', 'OK', '00000000-0000-0000-0000-0000000000a3');
+insert into wps (id, company_id, reference, welding_method) values
+  ('0000000a-0000-0000-0000-0000000000c0', '0000000a-0000-0000-0000-000000000000', 'WPS-A-0', '135'),
+  ('0000000b-0000-0000-0000-0000000000c0', '0000000b-0000-0000-0000-000000000000', 'WPS-B-0', '135');
 
 -- === Svetsare A ===
 set local role authenticated;
@@ -108,6 +111,12 @@ select pg_temp.check((select role from users where id = '00000000-0000-0000-0000
 update companies set form_settings = '{"required": {"material": ["notes"]}}';
 select pg_temp.check((select form_settings = '{}' from companies where id = '0000000a-0000-0000-0000-000000000000'), 'svetsare kan inte ändra formulärinställningar');
 
+-- WPS: svetsare läser men skapar och ändrar inte.
+select pg_temp.check((select count(*) from wps) = 1, 'svetsare ser bara eget företags WPS');
+select pg_temp.fails($$insert into wps (reference, welding_method, created_by) values ('WPS-X', '135', '00000000-0000-0000-0000-0000000000a3')$$);
+update wps set notes = 'hack' where id = '0000000a-0000-0000-0000-0000000000c0';
+select pg_temp.check((select notes from wps where id = '0000000a-0000-0000-0000-0000000000c0') is null, 'svetsare kan inte ändra WPS');
+
 -- Svetsare 2 kan inte ändra någon annans post.
 select pg_temp.login('00000000-0000-0000-0000-0000000000a4');
 update weld_reports set notes = 'hack' where id = '0000000a-0000-0000-0000-0000000000f2';
@@ -136,6 +145,41 @@ select review_inspection_atomic('material', '0000000a-0000-0000-0000-0000000000e
 select pg_temp.fails($$update materials set charge_number = 'Ändrad' where id = '0000000a-0000-0000-0000-0000000000e1'$$);
 select pg_temp.fails($$update materials set created_by = '00000000-0000-0000-0000-0000000000a2' where id = '0000000a-0000-0000-0000-0000000000e1'$$);
 select pg_temp.fails($$insert into materials (project_id, supplier, delivery_date, material_type, grade, charge_number, certificate_type, photo_urls, status) values ('0000000a-0000-0000-0000-00000000000a', 'S', '2026-10-20', 'P', 'G', 'C', '3.1', '{x.jpg}', 'approved')$$);
+
+-- WPS-register: arbetsledare skapar; company_id sätts från användaren.
+insert into wps (id, company_id, reference, welding_method, current_min_a, current_max_a, heat_input_min_kj_mm, heat_input_max_kj_mm)
+values ('0000000a-0000-0000-0000-0000000000c1', '0000000b-0000-0000-0000-000000000000', 'WPS-135-01', '135', 180, 280, 0.8, 1.5);
+select pg_temp.check((select company_id from wps where id = '0000000a-0000-0000-0000-0000000000c1') = '0000000a-0000-0000-0000-000000000000', 'WPS får användarens företag');
+select pg_temp.fails($$insert into wps (reference, welding_method) values ('WPS-135-01', '141')$$); -- unik referens
+select pg_temp.fails($$insert into wps (reference, welding_method, current_min_a, current_max_a) values ('WPS-Y', '135', 300, 200)$$);
+select pg_temp.fails($$insert into wps (reference, welding_method) values ('WPS-Z', 'MAG')$$);
+
+-- Sträckenergi räknas av databasen; wps_reference fylls från WPS:en.
+insert into weld_reports (id, project_id, drawing_position, wps_reference, wps_id, welder_id, welding_method, weld_date, visual_inspection_result,
+                          voltage_v, current_a, arc_time_s, weld_length_mm, heat_input_kj_mm)
+values ('0000000a-0000-0000-0000-0000000000f3', '0000000a-0000-0000-0000-00000000000a', 'P2', 'fel', '0000000a-0000-0000-0000-0000000000c1',
+        '00000000-0000-0000-0000-0000000000a3', '135 MAG', '2026-10-27', 'OK', 25, 200, 60, 300, 99);
+select pg_temp.check((select heat_input_kj_mm = 0.8 and wps_reference = 'WPS-135-01' from weld_reports where id = '0000000a-0000-0000-0000-0000000000f3'), 'sträckenergi räknas om och WPS-referens fylls i');
+update weld_reports set heat_input_kj_mm = 5 where id = '0000000a-0000-0000-0000-0000000000f3';
+select pg_temp.check((select heat_input_kj_mm from weld_reports where id = '0000000a-0000-0000-0000-0000000000f3') = 0.8, 'sträckenergi kan inte skrivas över');
+select pg_temp.check(weld_k_factor('121') = 1.0 and weld_k_factor('111') = 0.8 and weld_k_factor('141 TIG') = 0.6
+                     and weld_k_factor('15') = 0.6 and weld_k_factor('151') = 0.6 and weld_k_factor('999') is null, 'k-faktorer enligt EN 1011-1');
+select pg_temp.fails($$update weld_reports set wps_id = '0000000b-0000-0000-0000-0000000000c0' where id = '0000000a-0000-0000-0000-0000000000f3'$$); -- annat företags WPS
+
+-- Använd WPS: intervallen är låsta, anteckningar och aktiv går att ändra.
+select pg_temp.fails($$update wps set heat_input_max_kj_mm = 2 where id = '0000000a-0000-0000-0000-0000000000c1'$$);
+update wps set notes = 'Rev A', active = false where id = '0000000a-0000-0000-0000-0000000000c1';
+select pg_temp.check((select notes = 'Rev A' and not active from wps where id = '0000000a-0000-0000-0000-0000000000c1'), 'arbetsledare ändrar anteckning och avaktiverar');
+select pg_temp.fails($$insert into weld_reports (project_id, drawing_position, wps_reference, wps_id, welder_id, welding_method, weld_date, visual_inspection_result) values ('0000000a-0000-0000-0000-00000000000a', 'P3', 'x', '0000000a-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000a3', '135', '2026-10-27', 'OK')$$);
+update wps set current_max_a = 250 where id = '0000000a-0000-0000-0000-0000000000c0'; -- oanvänd WPS går att ändra
+select pg_temp.check((select current_max_a from wps where id = '0000000a-0000-0000-0000-0000000000c0') = 250, 'oanvänd WPS går att ändra');
+select pg_temp.check((select count(*) from audit_log where entity_type = 'wps') >= 3, 'WPS-ändringar loggas');
+
+-- Granskat protokoll: processdatan låses med resten av innehållet, och omräkningen
+-- av sträckenergin löser inte ut låsningen.
+select review_inspection_atomic('weld_report', '0000000a-0000-0000-0000-0000000000f3', 'deviation', 'Utanför WPS', null);
+select pg_temp.check((select status = 'deviation' and heat_input_kj_mm = 0.8 from weld_reports where id = '0000000a-0000-0000-0000-0000000000f3'), 'granskning fungerar med processdata');
+select pg_temp.fails($$update weld_reports set current_a = 210 where id = '0000000a-0000-0000-0000-0000000000f3'$$);
 
 -- === Admin A ===
 select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
@@ -179,6 +223,7 @@ select pg_temp.login('00000000-0000-0000-0000-0000000000b1');
 select pg_temp.check((select count(*) from projects) = 1, 'företag B ser bara sitt projekt');
 select pg_temp.check((select count(*) from materials) + (select count(*) from deviations) + (select count(*) from signatures) + (select count(*) from weld_reports) = 0, 'företag B ser inga poster från A');
 select pg_temp.check((select count(*) from storage.objects) = 0, 'företag B ser inga filer från A');
+select pg_temp.check((select count(*) from wps) = 1, 'företag B ser bara sin WPS');
 select pg_temp.fails($$select register_pdf_export('0000000a-0000-0000-0000-00000000000a')$$);
 update users set role = 'welder' where id = '00000000-0000-0000-0000-0000000000a1';
 select pg_temp.check((select count(*) from users) = 1, 'företag B ser bara egna användare');

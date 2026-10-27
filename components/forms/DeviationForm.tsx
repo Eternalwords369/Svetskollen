@@ -21,6 +21,7 @@ export function DeviationForm({
   materials,
   weldReports,
   linked,
+  description,
   settings,
 }: {
   projectId: string
@@ -29,10 +30,12 @@ export function DeviationForm({
   materials: Option[]
   weldReports: Option[]
   linked?: string // "m:<id>" eller "w:<id>"
+  description?: string // förifylld, t.ex. avvikande parametrar mot WPS
   settings: FormSettings
 }) {
   const router = useRouter()
-  const draft = useDraft(`draft:deviation:${projectId}`)
+  // Med förifylld beskrivning får utkastet en egen nyckel, så att ett äldre utkast inte skriver över den.
+  const draft = useDraft(`draft:deviation:${projectId}${description ? `:${linked}` : ''}`)
   const req = (field: string) => isRequired(settings, 'deviation', field)
   const { pending, errors, message, submit } = useSubmit()
   const [photos, setPhotos] = useState<string[]>([])
@@ -98,7 +101,15 @@ export function DeviationForm({
           </select>
         </Field>
       </div>
-      <TextArea name="description" label="Beskrivning" required rows={4} placeholder="Vad är fel, var och hur upptäcktes det?" error={errors.description} />
+      <TextArea
+        name="description"
+        label="Beskrivning"
+        required
+        rows={4}
+        defaultValue={description}
+        placeholder="Vad är fel, var och hur upptäcktes det?"
+        error={errors.description}
+      />
       <Field name="photo_urls" label="Bilder" required={req('photo_urls')} error={errors.photo_urls}>
         <PhotoInput
           folder={`${companyId}/${projectId}`}

@@ -16,6 +16,8 @@ import {
   users,
   welder,
   weldReport,
+  weldReportOutside,
+  wps,
 } from './fixtures'
 
 const hotWorkPermit: HotWorkPermitRecord = {
@@ -64,11 +66,12 @@ const input = {
   company,
   project,
   materials: [material],
-  weldReports: [weldReport],
+  weldReports: [weldReport, weldReportOutside],
   deviations: [deviation],
   hotWorkPermits: [hotWorkPermit],
   signatures,
   users,
+  wps: [wps],
 }
 const meta = { documentId: 'doc-123', generatedAt: new Date('2026-10-24T10:00:00Z'), generatedBy: 'Anna Admin' }
 
@@ -88,6 +91,27 @@ describe('PDF-data', () => {
     expect(m['Certifikat']).toContain('3.1')
     expect(data.materials[0].status).toBe('Godkänd')
     expect(Object.fromEntries(data.weldReports[0].rows)['Svetsare']).toBe('Wilma Svetsare (EN ISO 9606-1)')
+  })
+
+  it('utelämnar tom processdata', () => {
+    const rows = Object.fromEntries(data.weldReports[0].rows)
+    expect(rows['WPS']).toBe('WPS-135-01')
+    for (const k of ['Ström', 'Spänning', 'Sträckenergi', 'Inom WPS']) expect(rows).not.toHaveProperty(k)
+  })
+
+  it('visar processdata och bedömning mot WPS', () => {
+    const rows = Object.fromEntries(data.weldReports[1].rows)
+    expect(rows).toMatchObject({
+      WPS: 'WPS-135-03',
+      Ström: '260 A',
+      Spänning: '29 V',
+      Sträckenergi: '1,81 kJ/mm',
+      'Inom WPS': 'Nej – Sträckenergi 1,81 kJ/mm, WPS tillåter 0,8–1,5 kJ/mm',
+    })
+    const within = buildPdfData({ ...input, weldReports: [{ ...weldReportOutside, heat_input_kj_mm: 1.2 }] }, meta)
+    expect(Object.fromEntries(within.weldReports[0].rows)['Inom WPS']).toBe('Ja')
+    const unknownWps = buildPdfData({ ...input, wps: [] }, meta)
+    expect(Object.fromEntries(unknownWps.weldReports[1].rows)).not.toHaveProperty('Inom WPS')
   })
 
   it('kopplar avvikelse till material och signatur', () => {
