@@ -68,11 +68,46 @@ export type WeldReport = {
   welding_method: string
   weld_date: string
   visual_inspection_result: string
+  wps_id: string | null
+  current_a: number | null
+  voltage_v: number | null
+  weld_length_mm: number | null
+  arc_time_s: number | null
+  thickness_mm: number | null
+  preheat_c: number | null
+  interpass_c: number | null
+  heat_input_kj_mm: number | null
+  distortion_mm: number | null
+  straightening_min: number | null
+  weld_sequence: string | null
+  clamped: boolean | null
   photo_urls: string[]
   status: WeldStatus
   checked_by: string | null
   checked_at: string | null
   notes: string | null
+  created_by: string | null
+  created_at: string
+}
+
+export type Wps = {
+  id: string
+  company_id: string
+  reference: string
+  welding_method: string // ISO 4063-kod, t.ex. "135"
+  base_material_group: string | null
+  thickness_min_mm: number | null
+  thickness_max_mm: number | null
+  current_min_a: number | null
+  current_max_a: number | null
+  voltage_min_v: number | null
+  voltage_max_v: number | null
+  heat_input_min_kj_mm: number | null
+  heat_input_max_kj_mm: number | null
+  preheat_min_c: number | null
+  interpass_max_c: number | null
+  notes: string | null
+  active: boolean
   created_by: string | null
   created_at: string
 }
@@ -103,4 +138,6 @@ export type Signature = {
   signature_image_url: string
 }
 
-export type ActionResult = { ok: true; id?: string } | { ok: false; message: string; errors?: Record<string, string> }
+export type ActionResult =
+  | { ok: true; id?: string; warnings?: string[] }
+  | { ok: false; message: string; errors?: Record<string, string> }

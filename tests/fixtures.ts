@@ -1,4 +1,4 @@
-import type { AppUser, Company, Deviation, Material, Project, Signature, WeldReport } from '@/lib/types'
+import type { AppUser, Company, Deviation, Material, Project, Signature, WeldReport, Wps } from '@/lib/types'
 
 export const companyId = '0000000a-0000-4000-8000-000000000000'
 export const projectId = '0000000a-0000-4000-8000-00000000000a'
@@ -55,6 +55,19 @@ export const weldReport: WeldReport = {
   welding_method: '135 MAG',
   weld_date: '2026-10-03',
   visual_inspection_result: 'Utan anmärkning',
+  wps_id: null,
+  current_a: null,
+  voltage_v: null,
+  weld_length_mm: null,
+  arc_time_s: null,
+  thickness_mm: null,
+  preheat_c: null,
+  interpass_c: null,
+  heat_input_kj_mm: null,
+  distortion_mm: null,
+  straightening_min: null,
+  weld_sequence: null,
+  clamped: null,
   photo_urls: [],
   status: 'pending',
   checked_by: null,
@@ -62,6 +75,43 @@ export const weldReport: WeldReport = {
   notes: null,
   created_by: welder.id,
   created_at: '2026-10-03T09:00:00Z',
+}
+
+export const wps: Wps = {
+  id: '0000000a-0000-4000-8000-0000000000b1',
+  company_id: companyId,
+  reference: 'WPS-135-03',
+  welding_method: '135',
+  base_material_group: '1.2',
+  thickness_min_mm: 4,
+  thickness_max_mm: 20,
+  current_min_a: 180,
+  current_max_a: 280,
+  voltage_min_v: 22,
+  voltage_max_v: 30,
+  heat_input_min_kj_mm: 0.8,
+  heat_input_max_kj_mm: 1.5,
+  preheat_min_c: null,
+  interpass_max_c: 250,
+  notes: null,
+  active: true,
+  created_by: supervisor.id,
+  created_at: '2026-10-01T08:00:00Z',
+}
+
+// Svets med processdata utanför WPS:en (sträckenergi 1,81 kJ/mm).
+export const weldReportOutside: WeldReport = {
+  ...weldReport,
+  id: '0000000a-0000-4000-8000-0000000000f2',
+  drawing_position: 'R-104 pos 11',
+  wps_reference: wps.reference,
+  wps_id: wps.id,
+  current_a: 260,
+  voltage_v: 29,
+  weld_length_mm: 300,
+  arc_time_s: 90,
+  thickness_mm: 8,
+  heat_input_kj_mm: 1.81,
 }
 
 export const deviation: Deviation = {

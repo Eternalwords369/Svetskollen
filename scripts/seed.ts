@@ -176,7 +176,39 @@ async function main() {
     grade: 'S355J2', charge_number: 'H44120', certificate_type: '3.1', certificate_number: 'TB-889201', created_by: lina,
   })
 
-  // Svetsprotokoll
+  // WPS-register. Intervall enligt respektive WPQR; null = ingen kontroll.
+  const wpsRows = await must(
+    db
+      .from('wps')
+      .insert([
+        {
+          reference: 'WPS-135-03', welding_method: '135', base_material_group: '1.2 (S355)', thickness_min_mm: 4, thickness_max_mm: 20,
+          current_min_a: 180, current_max_a: 280, voltage_min_v: 22, voltage_max_v: 30, heat_input_min_kj_mm: 0.8, heat_input_max_kj_mm: 1.5,
+          interpass_max_c: 250, notes: 'WPQR 26-014. Kälsvets och stumsvets PB/PF, M21 (Ar + 18 % CO₂).',
+        },
+        {
+          reference: 'WPS-136-01', welding_method: '136', base_material_group: '1.2 (S355)', thickness_min_mm: 8, thickness_max_mm: 40,
+          current_min_a: 200, current_max_a: 300, voltage_min_v: 24, voltage_max_v: 32, heat_input_min_kj_mm: 1.0, heat_input_max_kj_mm: 2.0,
+          interpass_max_c: 250, notes: 'WPQR 26-021. Rörtråd T46 2 P M 1 H5, läge PA/PB.',
+        },
+        {
+          reference: 'WPS-141-01', welding_method: '141', base_material_group: '8.1 (1.4301)', thickness_min_mm: 1, thickness_max_mm: 6,
+          current_min_a: 60, current_max_a: 150, voltage_min_v: 9, voltage_max_v: 14, heat_input_min_kj_mm: 0.3, heat_input_max_kj_mm: 1.0,
+          interpass_max_c: 150, notes: 'WPQR 25-033. Rostfritt, rotgas Ar.',
+        },
+        {
+          reference: 'WPS-111-02', welding_method: '111', base_material_group: '1.2 (S355)', thickness_min_mm: 6, thickness_max_mm: 30,
+          current_min_a: 90, current_max_a: 180, voltage_min_v: 20, voltage_max_v: 28, heat_input_min_kj_mm: 0.8, heat_input_max_kj_mm: 2.0,
+          preheat_min_c: 20, interpass_max_c: 250, notes: 'WPQR 24-008. Basisk elektrod E 42 4 B 42 H5, montage på plats.',
+        },
+      ].map((w) => ({ ...w, company_id: cid, created_by: sara })))
+      .select('id, reference'),
+    'WPS',
+  )
+  const wpsByRef = (ref: string) => wpsRows.find((w) => w.reference === ref)!
+  const [wps135, wps141, wps111] = ['WPS-135-03', 'WPS-141-01', 'WPS-111-02'].map(wpsByRef)
+
+  // Svetsprotokoll. Sträckenergin räknas av databasen från U, I, båglängdstid och svetslängd.
   const weld = async (project: string, n: number, row: Record<string, unknown>) =>
     must(
       db
@@ -187,22 +219,34 @@ async function main() {
       'Svetsprotokoll',
     )
   const w1 = await weld(p1.id, 1, {
-    drawing_position: 'R-102 pos 4', wps_reference: 'WPS-135-03', welder_id: mikael, welder_certificate: 'EN ISO 9606-1 135 P FW',
+    drawing_position: 'R-102 pos 4', wps_reference: wps135.reference, wps_id: wps135.id, welder_id: mikael, welder_certificate: 'EN ISO 9606-1 135 P FW',
     base_material: 'S355J2+N', filler_material: 'G3Si1 Ø1,2', welding_method: '135 MAG', weld_date: '2026-10-08',
+    current_a: 230, voltage_v: 26.5, weld_length_mm: 400, arc_time_s: 95, thickness_mm: 8, interpass_c: 180, // ≈ 1,16 kJ/mm
+    distortion_mm: 1.5, straightening_min: 10, weld_sequence: 'Från mitten och ut, växelvis sida', clamped: true,
     visual_inspection_result: 'Utan anmärkning, EN ISO 5817 nivå C', status: 'approved', created_by: mikael,
     checked_by: johan, checked_at: '2026-10-09T07:40:00Z',
   })
   await sign('weld_report', w1.id, johan, 2, '2026-10-09T07:40:00Z')
   const w2 = await weld(p1.id, 2, {
-    drawing_position: 'R-104 pos 11', wps_reference: 'WPS-135-03', welder_id: lina, base_material: 'S355J2H',
+    drawing_position: 'R-104 pos 11', wps_reference: wps135.reference, wps_id: wps135.id, welder_id: lina, base_material: 'S355J2H',
     filler_material: 'G3Si1 Ø1,0', welding_method: '135 MAG', weld_date: '2026-10-09',
+    // Utanför WPS: 0,8 · 29 · 260 · 90 / 300 000 ≈ 1,81 kJ/mm (WPS tillåter 0,8–1,5).
+    current_a: 260, voltage_v: 29, weld_length_mm: 300, arc_time_s: 90, thickness_mm: 4, clamped: false,
     visual_inspection_result: 'Porer i kälsvets, ca 30 mm', status: 'rework', created_by: lina,
     checked_by: sara, checked_at: '2026-10-09T14:05:00Z',
   })
   await weld(p2.id, 3, {
-    drawing_position: 'L-220 pos 2', wps_reference: 'WPS-141-01', welder_id: lina, welder_certificate: 'EN ISO 9606-1 141 P BW',
-    base_material: 'S355J2', filler_material: 'W3Si1 Ø2,4', welding_method: '141 TIG', weld_date: '2026-10-21',
+    drawing_position: 'L-220 pos 2', wps_reference: wps111.reference, wps_id: wps111.id, welder_id: lina, welder_certificate: 'EN ISO 9606-1 111 P FW',
+    base_material: 'S355J2', filler_material: 'E 42 4 B 42 H5 Ø3,2', welding_method: '111 MMA', weld_date: '2026-10-21',
     visual_inspection_result: 'Utan anmärkning', created_by: lina,
+    current_a: 125, voltage_v: 23, weld_length_mm: 250, arc_time_s: 140, thickness_mm: 20, preheat_c: 50, interpass_c: 200, // ≈ 1,29 kJ/mm
+  })
+  await weld(p2.id, 4, {
+    drawing_position: 'L-220 pos 7 (skylt)', wps_reference: wps141.reference, wps_id: wps141.id, welder_id: mikael,
+    welder_certificate: 'EN ISO 9606-1 141 T BW 8', base_material: '1.4301', filler_material: 'W 19 9 L Ø1,6', welding_method: '141 TIG',
+    weld_date: '2026-10-22', visual_inspection_result: 'Utan anmärkning, anlöpningsfärg betad', created_by: mikael,
+    current_a: 95, voltage_v: 11, weld_length_mm: 180, arc_time_s: 120, thickness_mm: 3, interpass_c: 120, // ≈ 0,42 kJ/mm
+    distortion_mm: 0.5, clamped: true,
   })
 
   // Avvikelser: en stängd med full historik, en pågående, en öppen.

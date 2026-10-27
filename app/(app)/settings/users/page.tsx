@@ -21,7 +21,7 @@ export default async function UsersPage() {
     <div className="space-y-8">
       <div>
         <PageHeader title="Inställningar" />
-        <SettingsTabs active="/settings/users" />
+        <SettingsTabs active="/settings/users" role={admin.role} />
       </div>
 
       <section className="space-y-3">

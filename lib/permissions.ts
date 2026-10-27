@@ -7,6 +7,7 @@ export const isManager = (role: Role) => role === 'admin' || role === 'superviso
 export const canManageProjects = isManager
 export const canExportPdf = isManager
 export const canReview = isManager
+export const canManageWps = isManager
 export const canManageUsers = (role: Role) => role === 'admin'
 
 export function materialStatusesFor(role: Role): MaterialStatus[] {

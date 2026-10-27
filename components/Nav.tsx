@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { logout } from '@/app/actions/auth'
 import { roleLabel } from '@/lib/labels'
+import { settingsHome } from './SettingsTabs'
 import type { AppUser } from '@/lib/types'
 
 const icons: Record<string, string> = {
@@ -15,11 +16,12 @@ const icons: Record<string, string> = {
 
 export function Nav({ user }: { user: AppUser }) {
   const path = usePathname()
+  const settings = settingsHome(user.role)
   const links = [
     { href: '/dashboard', label: 'Översikt', icon: 'home' },
     { href: '/projects', label: 'Projekt', icon: 'folder' },
     { href: '/archive', label: 'Arkiv', icon: 'search' },
-    ...(user.role === 'admin' ? [{ href: '/settings/users', label: 'Inställningar', icon: 'users' }] : []),
+    ...(settings ? [{ href: settings, label: 'Inställningar', icon: 'users' }] : []),
   ]
   const active = (href: string) =>
     path === href || path.startsWith(`${href}/`) || (href.startsWith('/settings') && path.startsWith('/settings'))

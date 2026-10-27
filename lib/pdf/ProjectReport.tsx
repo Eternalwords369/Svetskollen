@@ -58,7 +58,7 @@ function Record({ r, images }: { r: PdfRecord; images: PdfImages }) {
       {r.rows.map(([k, v]) => (
         <View key={k} style={s.row}>
           <Text style={s.key}>{k}</Text>
-          <Text style={s.value}>{v}</Text>
+          <Text style={k === 'Inom WPS' && v.startsWith('Nej') ? [s.value, { color: tone.deviation }] : s.value}>{v}</Text>
         </View>
       ))}
       {photos.length > 0 && (

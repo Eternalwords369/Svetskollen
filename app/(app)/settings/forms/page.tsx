@@ -14,7 +14,7 @@ export default async function FormSettingsPage() {
   return (
     <>
       <PageHeader title="Inställningar" />
-      <SettingsTabs active="/settings/forms" />
+      <SettingsTabs active="/settings/forms" role={admin.role} />
       <FormSettingsForm settings={settings} />
     </>
   )
