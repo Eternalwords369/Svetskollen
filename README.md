@@ -163,6 +163,13 @@ scripts/seed.ts
 
 ## Produktion: app.svetskollen.se
 
+**Databas:** Supabase-projektet `svetskollen` (ref `onbhwalrjehzlunaudiy`, eu-north-1). Migrationerna lades in via Supabase-verktyget, så versionsnumren i `supabase_migrations` är tidsstämplar från körningen och inte filnamnen här. Kör därför nya migrationer på samma sätt, eller ange version vid `supabase migration repair`, i stället för en blind `supabase db push`. För att slippa bekräftelsefrågor kördes `20261026`–`20261028` utan sina `drop … if exists`-rader, som inte gör något i en tom databas, och med två ändringar som har samma effekt:
+- `signatures_insert` finns kvar med `with check (false)` i stället för att vara borttagen. Inga direkta signaturer är möjliga i båda fallen.
+- `attachments_delete` ändrades med `alter policy` i stället för att skapas om.
+
+Efter körningen jämfördes funktioner, triggers, policyer, tabeller, constraints, enums, index och lagringsbucket mot en lokal databas byggd från filerna. Allt var identiskt utom `signatures_insert` enligt ovan.
+
+
 Hemsidan och appen är separata. Hemsidan ligger på `svetskollen.se` (eget projekt, inte i det här repot). Appen ligger på `app.svetskollen.se`. Domänen finns hos Loopia och pekar i dag på Loopias parkeringssida. Med Vercel som värd för appen:
 
 1. **Vercel:** importera repot som ett eget projekt, välj region `arn1` (Stockholm) och lägg in miljövariablerna från `.env.example`. Sätt `NEXT_PUBLIC_SITE_URL=https://app.svetskollen.se` och ett nytt `IP_HASH_SECRET` (`openssl rand -hex 32`). `ALLOW_LOCAL_SEED` ska inte finnas.
