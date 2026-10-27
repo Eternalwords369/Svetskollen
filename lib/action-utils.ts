@@ -8,12 +8,12 @@ type PgError = { code?: string; message: string }
 
 // Översätter databasfel till begripliga meddelanden. Triggers skriver redan på svenska.
 export function dbError(error: PgError): ActionResult {
-  if (error.code === '23505') return { ok: false, message: 'Det finns redan en post med samma nummer' }
+  if (error.code === '23505') return { ok: false, message: 'Det finns redan en post med samma nummer. Ändra numret och spara igen.' }
   if (error.code === '42501' && /row-level security/i.test(error.message))
-    return { ok: false, message: 'Du saknar behörighet för detta' }
+    return { ok: false, message: 'Din roll har inte behörighet till det här. Kontakta en admin om du behöver det.' }
   if (['23503', '23514', '42501', 'P0001'].includes(error.code ?? '')) return { ok: false, message: error.message }
   console.error(error)
-  return { ok: false, message: 'Något gick fel när posten skulle sparas. Försök igen.' }
+  return { ok: false, message: 'Posten kunde inte sparas. Kontrollera uppkopplingen och försök igen.' }
 }
 
 export async function guard(fn: () => Promise<ActionResult>): Promise<ActionResult> {
@@ -22,7 +22,7 @@ export async function guard(fn: () => Promise<ActionResult>): Promise<ActionResu
   } catch (e) {
     if (e instanceof AuthError) return { ok: false, message: e.message }
     console.error(e)
-    return { ok: false, message: 'Något gick fel. Kontrollera anslutningen och försök igen.' }
+    return { ok: false, message: 'Det gick inte att spara just nu. Kontrollera uppkopplingen och försök igen.' }
   }
 }
 

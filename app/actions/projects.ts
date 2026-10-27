@@ -29,7 +29,7 @@ export async function createProject(input: unknown): Promise<ActionResult> {
 export async function setProjectStatus(projectId: string, status: ProjectStatus): Promise<ActionResult> {
   return guard(async () => {
     await assertUser(['admin', 'supervisor'])
-    if (!PROJECT_STATUSES.includes(status)) return { ok: false, message: 'Ogiltig status' }
+    if (!PROJECT_STATUSES.includes(status)) return { ok: false, message: 'Välj en status i listan.' }
     const db = await createClient()
     const { error } = await db.from('projects').update({ status }).eq('id', projectId)
     if (error) return dbError(error)

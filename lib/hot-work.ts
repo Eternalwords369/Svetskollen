@@ -126,7 +126,7 @@ export function verifyHotWorkCertificate(
       holder: 'Ej verifierad',
       validUntil: 'Okänt',
       issuer: 'Ingen verifieringskälla angiven',
-      message: 'Ange certifikat-ID och dokumentera kontroll mot behörig källa.',
+      message: 'Fyll i certifikatnumret och bekräfta att du har kontrollerat det.',
     }
   }
 
@@ -156,7 +156,7 @@ export function verifyHotWorkCertificate(
       validUntil: options?.validUntil?.trim() || 'Okänt',
       issuer: 'Ej verifierat certifikat',
       message:
-        'Certifikatet är ej verifierat. Dokumentera manuell kontroll mot behörig källa innan tillstånd utfärdas.',
+        'Bekräfta att du har kontrollerat certifikatet innan du utfärdar tillståndet.',
     }
   }
 
@@ -174,7 +174,7 @@ export function verifyHotWorkCertificate(
         validUntil: options.validUntil,
         issuer: HOT_WORK_SOURCE_LABELS[options.verificationSource],
         source: options.verificationSource,
-        message: 'Certifikatets giltighetstid har löpt ut eller har ogiltigt datum.',
+        message: 'Certifikatet har gått ut eller har ett felaktigt datum. Kontrollera giltighetsdatumet.',
       }
     }
   }
@@ -223,15 +223,15 @@ export function isPermitReadyForApproval(
   },
 ): { ready: boolean; reason?: string } {
   if (!permit.operator_cert_id.trim()) {
-    return { ready: false, reason: 'Behörighetsnummer för hetarbetare saknas.' }
+    return { ready: false, reason: 'Fyll i hetarbetarens certifikatnummer.' }
   }
   if (!permit.fire_watch_cert_id.trim()) {
-    return { ready: false, reason: 'Behörighetsnummer för brandvakt saknas.' }
+    return { ready: false, reason: 'Fyll i brandvaktens certifikatnummer.' }
   }
   if (permit.checklist.length < 6 || !permit.checklist.every((item) => item.checked === true)) {
     return {
       ready: false,
-      reason: 'Samtliga obligatoriska säkerhetsregler på plats måste vara kontrollerade och ikryssade.',
+      reason: 'Kryssa i alla säkerhetsregler när du har kontrollerat dem på plats.',
     }
   }
   if (
@@ -241,13 +241,13 @@ export function isPermitReadyForApproval(
   ) {
     return {
       ready: false,
-      reason: `Efterbevakningstiden måste anges som ett heltal mellan ${MIN_POST_WATCH_MINUTES} och ${MAX_POST_WATCH_MINUTES} minuter enligt tillämplig regel.`,
+      reason: `Ange efterbevakningstiden i hela minuter, mellan ${MIN_POST_WATCH_MINUTES} och ${MAX_POST_WATCH_MINUTES}.`,
     }
   }
   if (permit.post_watch_regulation !== undefined && !permit.post_watch_regulation.trim()) {
     return {
       ready: false,
-      reason: 'Tillämplig regel/riktlinje för efterbevakning måste anges.',
+      reason: 'Fyll i vilken regel som gäller för efterbevakningen.',
     }
   }
   if (
@@ -256,7 +256,7 @@ export function isPermitReadyForApproval(
   ) {
     return {
       ready: false,
-      reason: 'Tillstånd kan inte utfärdas med ej verifierat certifikat.',
+      reason: 'Bekräfta certifikatkontrollen för både hetarbetaren och brandvakten.',
     }
   }
   if (
@@ -268,8 +268,7 @@ export function isPermitReadyForApproval(
   ) {
     return {
       ready: false,
-      reason:
-        'Tillstånd kan inte utfärdas utan dokumenterad certifikatkontroll, serverlagring och spårbar signering.',
+      reason: 'Bekräfta certifikatkontrollen för både hetarbetaren och brandvakten.',
     }
   }
   return { ready: true }
@@ -299,7 +298,7 @@ export function evaluateFireWatchReadiness(params: {
       elapsedMinutes: 0,
       remainingMinutes: requiredMinutes,
       requiredMinutes,
-      reason: 'Efterbevakningen måste startas (registrerad sluttid för heta arbetet) innan den kan slutföras.',
+      reason: 'Efterbevakningen måste startas när arbetet är klart. Därefter kan den signeras.',
     }
   }
   const startMs = new Date(params.workEndedAt).getTime()
@@ -310,7 +309,7 @@ export function evaluateFireWatchReadiness(params: {
       elapsedMinutes: 0,
       remainingMinutes: requiredMinutes,
       requiredMinutes,
-      reason: 'Ogiltig starttid för efterbevakning.',
+      reason: 'Starttiden för efterbevakningen saknas. Ladda om sidan och försök igen.',
     }
   }
   const elapsedMs = nowMs - startMs
@@ -323,7 +322,7 @@ export function evaluateFireWatchReadiness(params: {
       elapsedMinutes,
       remainingMinutes,
       requiredMinutes,
-      reason: `Efterbevakningstiden (${requiredMinutes} min) har inte löpt ut ännu enligt serverns tid (${remainingMinutes} min återstår).`,
+      reason: `Efterbevakningen pågår. ${remainingMinutes} av ${requiredMinutes} min återstår.`,
     }
   }
   return {

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { changeOwnPassword, createUser, resetUserPassword, setUserActive, updateCompany, updateRole } from '@/app/actions/settings'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button, Field, FormMessage, inputCls } from '@/components/ui'
 import { roleLabel } from '@/lib/labels'
 import { uploadFile } from '@/lib/upload'
@@ -84,9 +85,10 @@ export function UserAccessActions({ userId, name, active }: { userId: string; na
   const { pending, errors, message, submit } = useSubmit()
   const [resetting, setResetting] = useState(false)
   const [done, setDone] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
 
   function toggle() {
-    if (active && !window.confirm(`Avaktivera ${name}? Personen loggas ut och kommer inte åt något förrän kontot aktiveras igen.`)) return
+    setConfirming(false)
     setDone(null)
     submit(
       () => setUserActive({ user_id: userId, active: !active }),
@@ -133,15 +135,28 @@ export function UserAccessActions({ userId, name, active }: { userId: string; na
       ) : (
         <div className="flex flex-wrap gap-2">
           {active && (
-            <Button type="button" variant="secondary" className="min-h-10" onClick={() => setResetting(true)}>
-              Nytt lösenord
+            <Button type="button" variant="secondary" onClick={() => setResetting(true)}>
+              Sätt nytt lösenord
             </Button>
           )}
-          <Button type="button" variant={active ? 'ghost' : 'secondary'} className="min-h-10" disabled={pending} onClick={toggle}>
-            {active ? 'Avaktivera' : 'Aktivera'}
+          <Button
+            type="button"
+            variant={active ? 'danger' : 'secondary'}
+            disabled={pending}
+            onClick={() => (active ? setConfirming(true) : toggle())}
+          >
+            {active ? 'Avaktivera konto' : 'Aktivera konto'}
           </Button>
         </div>
       )}
+      <ConfirmDialog
+        open={confirming}
+        title={`Avaktivera ${name}?`}
+        body="Personen loggas ut direkt och kommer inte åt något förrän du aktiverar kontot igen. Allt personen har registrerat finns kvar."
+        confirmLabel="Avaktivera konto"
+        onConfirm={toggle}
+        onCancel={() => setConfirming(false)}
+      />
     </div>
   )
 }
@@ -192,7 +207,7 @@ export function CompanyForm({ company }: { company: Company }) {
       async () => {
         let logo_url = company.logo_url
         if (logo) {
-          if (logo.size > 5 * 1024 * 1024) return { ok: false, message: 'Logotypen får vara max 5 MB' }
+          if (logo.size > 5 * 1024 * 1024) return { ok: false, message: 'Logotypen är större än 5 MB. Välj en mindre bild.' }
           const ext = logo.type === 'image/png' ? 'png' : 'jpg'
           logo_url = await uploadFile(`${company.id}/logo/${crypto.randomUUID()}.${ext}`, logo)
         }

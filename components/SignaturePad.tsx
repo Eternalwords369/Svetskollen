@@ -125,14 +125,14 @@ export function SignaturePad({ ref, invalid, name }: { ref: Ref<SignatureHandle>
         <span className="pointer-events-none absolute inset-x-6 bottom-8 border-b border-line" />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button type="button" onClick={clear} className="min-h-10 text-sm font-medium text-muted underline">
+        <button type="button" onClick={clear} className="min-h-11 text-sm font-medium text-muted underline">
           Rensa signatur
         </button>
         {hasSaved && empty && (
           <button
             type="button"
             onClick={applySaved}
-            className="min-h-10 rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
+            className="min-h-11 rounded-lg border border-line bg-canvas px-3 text-sm font-semibold text-ink hover:border-accent"
           >
             Använd sparad signatur från passet
           </button>

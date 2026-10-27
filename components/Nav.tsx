@@ -29,9 +29,9 @@ export function Nav({ user }: { user: AppUser }) {
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-line bg-surface">
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-4 px-4">
-          <Link href="/dashboard" className="font-bold tracking-tight">
+          <Link href="/dashboard" className="inline-flex min-h-11 items-center font-semibold tracking-tight">
             Svets<span className="text-accent">kollen</span>
           </Link>
           <nav className="hidden gap-1 sm:flex" aria-label="Huvudmeny">
@@ -40,7 +40,7 @@ export function Nav({ user }: { user: AppUser }) {
                 key={l.href}
                 href={l.href}
                 aria-current={active(l.href) ? 'page' : undefined}
-                className={`rounded-lg px-3 py-2 text-sm font-medium ${active(l.href) ? 'bg-canvas text-ink' : 'text-muted hover:text-ink'}`}
+                className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium ${active(l.href) ? 'bg-canvas text-ink' : 'text-muted hover:text-ink'}`}
               >
                 {l.label}
               </Link>
@@ -52,7 +52,7 @@ export function Nav({ user }: { user: AppUser }) {
               <br />
               {roleLabel[user.role]}
             </span>
-            <button className="min-h-10 rounded-lg px-3 text-sm font-medium text-muted hover:bg-canvas hover:text-ink">
+            <button className="min-h-11 rounded-lg px-3 text-sm font-medium text-muted hover:bg-canvas hover:text-ink">
               Logga ut
             </button>
           </form>

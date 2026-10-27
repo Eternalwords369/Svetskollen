@@ -13,19 +13,22 @@ import {
   type ActionResult,
 } from './types'
 
+// "Leverantör" blir "leverantör" i felmeddelandet, men "WPS-referens" behåller sina versaler.
+const lower = (label: string) => (/^.[a-zåäö]/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label)
+
 const required = (label: string, max = 200) =>
   z
-    .string({ error: `${label} är obligatoriskt` })
+    .string({ error: `Fyll i ${lower(label)}.` })
     .trim()
-    .min(1, `${label} är obligatoriskt`)
-    .max(max, `${label} är för långt`)
+    .min(1, `Fyll i ${lower(label)}.`)
+    .max(max, `Korta ner ${lower(label)} till högst ${max} tecken.`)
 
 // Tomma fält från formulär blir null.
 const optional = (max = 2000) =>
   z
     .string()
     .trim()
-    .max(max, 'Texten är för lång')
+    .max(max, `Korta ner texten till högst ${max} tecken.`)
     .nullish()
     .transform((v) => (v ? v : null))
 
@@ -34,14 +37,14 @@ const optionalId = z
   .nullish()
   .transform((v) => (v ? v : null))
 
-const date = (label: string) => z.iso.date({ error: `Ange ${label.toLowerCase()} (ÅÅÅÅ-MM-DD)` })
+const date = (label: string) => z.iso.date({ error: `Välj ${lower(label)} i kalendern.` })
 const choice = <T extends readonly [string, ...string[]]>(values: T, msg: string) => z.enum(values, { error: msg })
-const photos = z.array(z.string().min(1)).max(20, 'Max 20 bilder per post')
+const photos = z.array(z.string().min(1)).max(20, 'Välj högst 20 bilder per post.')
 const signaturePath = optional(500)
 
 export const loginSchema = z.object({
-  email: z.email({ error: 'Ange en giltig e-postadress' }),
-  password: z.string().min(1, 'Ange lösenord'),
+  email: z.email({ error: 'Skriv e-postadressen som namn@foretag.se.' }),
+  password: z.string().min(1, 'Fyll i lösenordet.'),
 })
 
 export const projectSchema = z.object({
@@ -63,13 +66,13 @@ export const materialSchema = z
     certificate_type: choice(CERTIFICATE_TYPES, 'Välj certifikattyp'),
     certificate_number: optional(100),
     notes: optional(),
-    photo_urls: photos.min(1, 'Lägg till minst ett foto av märkning eller certifikat'),
+    photo_urls: photos.min(1, 'Ta minst ett foto av märkningen eller certifikatet.'),
     status: choice(MATERIAL_STATUSES, 'Välj status').default('pending'),
     signature_path: signaturePath,
   })
   .refine((d) => !requiresSignature(d.status) || d.signature_path, {
     path: ['signature_path'],
-    message: 'Signera för att godkänna',
+    message: 'Signera i rutan för att godkänna.',
   })
 
 export const weldReportSchema = z
@@ -91,7 +94,7 @@ export const weldReportSchema = z
   })
   .refine((d) => !requiresSignature(d.status) || d.signature_path, {
     path: ['signature_path'],
-    message: 'Signera för att godkänna',
+    message: 'Signera i rutan för att godkänna.',
   })
 
 export const deviationSchema = z.object({
@@ -116,7 +119,7 @@ export const reviewSchema = z
   })
   .refine((d) => !requiresSignature(d.status) || d.signature_path, {
     path: ['signature_path'],
-    message: 'Signera för att godkänna',
+    message: 'Signera i rutan för att godkänna.',
   })
 
 export const deviationStatusSchema = z
@@ -129,10 +132,10 @@ export const deviationStatusSchema = z
   })
   .superRefine((d, ctx) => {
     if (d.status !== 'resolved' && d.status !== 'closed') return
-    if (!d.action) ctx.addIssue({ code: 'custom', path: ['action'], message: 'Beskriv vidtagen åtgärd' })
+    if (!d.action) ctx.addIssue({ code: 'custom', path: ['action'], message: 'Beskriv vilken åtgärd som gjordes.' })
     if (!d.responsible_user_id)
-      ctx.addIssue({ code: 'custom', path: ['responsible_user_id'], message: 'Välj ansvarig person' })
-    if (!d.signature_path) ctx.addIssue({ code: 'custom', path: ['signature_path'], message: 'Signatur krävs' })
+      ctx.addIssue({ code: 'custom', path: ['responsible_user_id'], message: 'Välj vem som är ansvarig.' })
+    if (!d.signature_path) ctx.addIssue({ code: 'custom', path: ['signature_path'], message: 'Signera i rutan.' })
   })
 
 export const hotWorkSafetyItemSchema = z.object({
@@ -155,14 +158,14 @@ export const hotWorkPermitSchema = z
     operator_cert_valid_until: date('Certifikatets giltighetsdatum'),
     operator_cert_source: choice(HOT_WORK_CERT_SOURCES, 'Välj verifieringskälla för hetarbetare'),
     operator_cert_confirmed: z.literal(true, {
-      error: 'Bekräfta dokumenterad kontroll av hetarbetarens certifikat',
+      error: 'Bekräfta att du har kontrollerat hetarbetarens certifikat.',
     }),
     fire_watch_name: required('Brandvakt', 150),
     fire_watch_cert_id: required('Certifikat-ID för brandvakt', 80),
     fire_watch_cert_valid_until: optional(20),
     fire_watch_cert_source: choice(HOT_WORK_CERT_SOURCES, 'Välj verifieringskälla för brandvakt'),
     fire_watch_cert_confirmed: z.literal(true, {
-      error: 'Bekräfta dokumenterad kontroll av brandvaktens certifikat',
+      error: 'Bekräfta att du har kontrollerat brandvaktens certifikat.',
     }),
     fire_watch_user_id: optionalId,
     extinguisher_spec: required('Släckutrustning', 200),
@@ -181,14 +184,14 @@ export const hotWorkPermitSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['operator_cert_source'],
-        message: 'Extern certifikatverifiering får inte anges direkt från klienten; använd dokumenterad manuell kontroll',
+        message: 'Välj en manuell kontroll som källa för certifikatet.',
       })
     }
     if (d.fire_watch_cert_source === 'external_api') {
       ctx.addIssue({
         code: 'custom',
         path: ['fire_watch_cert_source'],
-        message: 'Extern certifikatverifiering får inte anges direkt från klienten; använd dokumenterad manuell kontroll',
+        message: 'Välj en manuell kontroll som källa för certifikatet.',
       })
     }
     const fromTime = new Date(d.valid_from).getTime()
@@ -197,63 +200,63 @@ export const hotWorkPermitSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['valid_until'],
-        message: 'Giltig till måste vara senare än Giltig från',
+        message: 'Välj en sluttid som ligger efter starttiden.',
       })
     }
     if (!d.checklist.every((item) => item.checked === true)) {
       ctx.addIssue({
         code: 'custom',
         path: ['checklist'],
-        message: 'Alla säkerhetsregler i checklistan måste vara kontrollerade och ikryssade på plats',
+        message: 'Kryssa i alla säkerhetsregler när du har kontrollerat dem på plats.',
       })
     }
     if (!d.signature_path) {
       ctx.addIssue({
         code: 'custom',
         path: ['signature_path'],
-        message: 'Dokumenterad signatur av tillståndsansvarig krävs för att utfärda tillstånd',
+        message: 'Signera i rutan innan du utfärdar tillståndet.',
       })
     }
   })
 
 export const hotWorkStartFireWatchSchema = z.object({
-  permit_id: z.uuid({ error: 'Ogiltigt tillstånds-ID' }),
+  permit_id: z.uuid({ error: 'Tillståndet hittades inte. Ladda om sidan.' }),
 })
 
 export const hotWorkFireWatchSchema = z
   .object({
-    permit_id: z.uuid({ error: 'Ogiltigt tillstånds-ID' }),
+    permit_id: z.uuid({ error: 'Tillståndet hittades inte. Ladda om sidan.' }),
     post_watch_notes: optional(1000),
     signature_path: signaturePath,
   })
   .refine((d) => Boolean(d.signature_path), {
     path: ['signature_path'],
-    message: 'Dokumenterad signatur krävs för att avsluta efterbevakning',
+    message: 'Signera i rutan innan du avslutar efterbevakningen.',
   })
 
 export const hotWorkRevokeSchema = z.object({
-  permit_id: z.uuid({ error: 'Ogiltigt tillstånds-ID' }),
+  permit_id: z.uuid({ error: 'Tillståndet hittades inte. Ladda om sidan.' }),
   reason: required('Orsak till återkallelse', 500),
 })
 
 export const createUserSchema = z.object({
-  email: z.email({ error: 'Ange en giltig e-postadress' }),
+  email: z.email({ error: 'Skriv e-postadressen som namn@foretag.se.' }),
   full_name: required('Namn'),
   role: choice(ROLES, 'Välj roll'),
-  password: z.string().min(10, 'Lösenordet måste ha minst 10 tecken'),
+  password: z.string().min(10, 'Använd minst 10 tecken i lösenordet.'),
 })
 
 export const updateRoleSchema = z.object({ user_id: z.uuid(), role: choice(ROLES, 'Välj roll') })
 
 export const setUserActiveSchema = z.object({ user_id: z.uuid(), active: z.boolean() })
 
-const newPassword = z.string().min(10, 'Lösenordet måste ha minst 10 tecken').max(72, 'Lösenordet är för långt')
+const newPassword = z.string().min(10, 'Använd minst 10 tecken i lösenordet.').max(72, 'Använd högst 72 tecken i lösenordet.')
 
 export const resetPasswordSchema = z.object({ user_id: z.uuid(), password: newPassword })
 
 export const changePasswordSchema = z
   .object({ password: newPassword, confirm: z.string() })
-  .refine((d) => d.password === d.confirm, { path: ['confirm'], message: 'Lösenorden matchar inte' })
+  .refine((d) => d.password === d.confirm, { path: ['confirm'], message: 'Skriv samma lösenord i båda fälten.' })
 
 export const companySchema = z.object({
   name: required('Företagsnamn'),

@@ -24,7 +24,7 @@ export function Field({
     <div className="space-y-1.5">
       <label htmlFor={name} className="block text-sm font-medium">
         {label}
-        {required && <span className="text-bad"> *</span>}
+        {!required && <span className="font-normal text-muted"> (valfritt)</span>}
       </label>
       {children}
       {hint && !error && <p className="text-sm text-muted">{hint}</p>}
@@ -43,6 +43,8 @@ const buttonVariants = {
   primary: 'bg-accent text-white hover:bg-accent-dark',
   secondary: 'border border-line bg-surface text-ink hover:bg-canvas',
   ghost: 'text-ink hover:bg-canvas',
+  danger: 'text-bad hover:bg-bad/5',
+  destructive: 'bg-bad text-white hover:bg-bad/90',
 }
 
 export function Button({
@@ -88,12 +90,12 @@ export function PageHeader({ title, back, children }: { title: string; back?: st
   return (
     <div className="mb-5 space-y-3">
       {back && (
-        <Link href={back} className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
+        <Link href={back} className="inline-flex min-h-11 items-center text-sm font-medium text-muted hover:text-ink">
           ← Tillbaka
         </Link>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {children && <div className="flex flex-wrap gap-2">{children}</div>}
       </div>
     </div>

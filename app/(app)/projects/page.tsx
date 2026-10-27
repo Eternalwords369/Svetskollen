@@ -69,7 +69,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             <input type="date" name="to" defaultValue={to} className={inputCls} />
           </label>
           <Button type="submit" variant="secondary">
-            Filtrera
+            Filtrera projekt
           </Button>
         </form>
       </Card>

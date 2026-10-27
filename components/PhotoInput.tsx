@@ -55,15 +55,25 @@ export function PhotoInput({
                 <span className="absolute inset-x-0 bottom-0 bg-ink/70 py-1 text-center text-xs text-white">Laddar upp…</span>
               )}
               {p.error && (
-                <span className="absolute inset-x-0 bottom-0 bg-bad py-1 text-center text-xs text-white">Misslyckades</span>
+                <span className="absolute inset-x-0 bottom-0 bg-bad py-1 text-center text-xs text-white">Ej uppladdad</span>
               )}
               <button
                 type="button"
                 onClick={() => setPhotos((list) => list.filter((x) => x.key !== p.key))}
-                className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-ink/70 text-white"
-                aria-label="Ta bort bild"
+                className="group absolute right-0 top-0 flex size-11 items-center justify-center"
+                aria-label="Ta bort bilden"
               >
-                ×
+                <span className="flex size-8 items-center justify-center rounded-full bg-ink/75 text-white group-hover:bg-ink group-focus-visible:outline-2 group-focus-visible:outline-accent" aria-hidden>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </span>
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute right-1 top-full z-10 mt-0.5 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                >
+                  Ta bort bilden
+                </span>
               </button>
             </li>
           ))}
