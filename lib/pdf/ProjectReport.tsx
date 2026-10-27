@@ -47,10 +47,13 @@ const s = StyleSheet.create({
   empty: { color: muted, fontStyle: 'italic', marginBottom: 6 },
 })
 
+// En post bryts bara över sidor när den har många foton; annars flyttas den hel till nästa sida.
+const breaks = (r: PdfRecord, images: PdfImages) => r.photos.filter((p) => images.has(p)).length > 4
+
 function Record({ r, images }: { r: PdfRecord; images: PdfImages }) {
   const photos = r.photos.filter((p) => images.has(p))
   return (
-    <View style={s.record} wrap={photos.length > 4}>
+    <View style={s.record} wrap={breaks(r, images)}>
       <View style={s.recordHead} minPresenceAhead={40}>
         <Text style={s.recordTitle}>{r.heading}</Text>
         <Text style={[s.status, { color: tone[r.statusKey] ?? ink }]}>{r.status}</Text>
@@ -84,12 +87,19 @@ function Record({ r, images }: { r: PdfRecord; images: PdfImages }) {
 }
 
 function Section({ title, records, images, empty }: { title: string; records: PdfRecord[]; images: PdfImages; empty: string }) {
+  const [first, ...rest] = records
+  // Rubriken hålls ihop med första posten så att den aldrig blir ensam längst ner på en sida.
   return (
     <View>
-      <Text style={s.h2} minPresenceAhead={80}>
-        {title} ({records.length})
-      </Text>
-      {records.length ? records.map((r, i) => <Record key={i} r={r} images={images} />) : <Text style={s.empty}>{empty}</Text>}
+      <View wrap={first ? breaks(first, images) : false}>
+        <Text style={s.h2} minPresenceAhead={80}>
+          {title} ({records.length})
+        </Text>
+        {first ? <Record r={first} images={images} /> : <Text style={s.empty}>{empty}</Text>}
+      </View>
+      {rest.map((r, i) => (
+        <Record key={i} r={r} images={images} />
+      ))}
     </View>
   )
 }
