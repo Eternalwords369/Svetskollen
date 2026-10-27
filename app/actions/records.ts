@@ -5,6 +5,7 @@ import { assertUser } from '@/lib/auth'
 import { dbError, guard, ipHash } from '@/lib/action-utils'
 import { canUpdateRecord, materialStatusesFor, nextDeviationStatuses, weldStatusesFor } from '@/lib/permissions'
 import { getFormSettings } from '@/lib/data'
+import { checkAgainstWps, heatInput } from '@/lib/heat-input'
 import { missingRequired, type FormKey } from '@/lib/form-settings'
 import { evaluateFireWatchReadiness, isPermitReadyForApproval, verifyHotWorkCertificate } from '@/lib/hot-work'
 import { createClient } from '@/lib/supabase/server'
@@ -22,7 +23,7 @@ import {
   signatureBelongsTo,
   weldReportSchema,
 } from '@/lib/validation'
-import type { ActionResult, AppUser, Deviation } from '@/lib/types'
+import type { ActionResult, AppUser, Deviation, Wps } from '@/lib/types'
 
 const badFiles: ActionResult = { ok: false, message: 'En bild eller signatur kunde inte läsas. Ladda upp den igen.' }
 
@@ -119,11 +120,27 @@ export async function createWeldReport(input: unknown): Promise<ActionResult> {
     const invalid = await companyRequirements(db, user, 'weld_report', row)
     if (invalid) return invalid
 
+    // WPS:en läses via RLS, så bara företagets egna syns.
+    let wps: Wps | null = null
+    if (row.wps_id) {
+      const { data } = await db.from('wps').select('*').eq('id', row.wps_id).maybeSingle()
+      if (!data?.active) return { ok: false, message: 'Kontrollera de markerade fälten', errors: { wps_id: 'Välj en aktiv WPS.' } }
+      wps = data as Wps
+    }
+    // Sträckenergin räknas alltid här (och igen i databasen), aldrig från klienten.
+    const heat_input_kj_mm = heatInput(row, wps?.welding_method)
+
     // En ny post sparas alltid ogranskad; ett godkännande görs sedan med signatur.
     const approve = row.status === 'approved'
     const { data, error } = await db
       .from('weld_reports')
-      .insert({ ...row, status: approve ? 'pending' : row.status, created_by: user.id })
+      .insert({
+        ...row,
+        wps_reference: wps?.reference ?? row.wps_reference,
+        heat_input_kj_mm,
+        status: approve ? 'pending' : row.status,
+        created_by: user.id,
+      })
       .select('id')
       .single()
     if (error) return dbError(error)
@@ -138,7 +155,7 @@ export async function createWeldReport(input: unknown): Promise<ActionResult> {
     }
 
     refresh(row.project_id)
-    return { ok: true, id: data.id }
+    return { ok: true, id: data.id, warnings: wps ? checkAgainstWps({ ...row, heat_input_kj_mm }, wps) : [] }
   })
 }
 

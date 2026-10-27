@@ -14,10 +14,12 @@ import {
   dispositionLabel,
 } from '@/lib/labels'
 import { canExportPdf, canReview, canUpdateRecord, nextDeviationStatuses } from '@/lib/permissions'
+import { processRows } from '@/lib/heat-input'
 import type {
   AppUser,
   Material,
   WeldReport,
+  Wps,
   Deviation,
   HotWorkPermitRecord,
   Signature,
@@ -36,6 +38,7 @@ export function ProjectRecordsInteractive({
   usersRecord,
   urlsRecord,
   colleagues,
+  wps = [],
 }: {
   projectId?: string
   user: AppUser
@@ -47,6 +50,7 @@ export function ProjectRecordsInteractive({
   usersRecord: Record<string, AppUser>
   urlsRecord: Record<string, string>
   colleagues: { id: string; full_name: string }[]
+  wps?: Wps[]
 }) {
   const resolvedProjectId =
     projectId ??
@@ -265,6 +269,10 @@ export function ProjectRecordsInteractive({
                               `${name(w.welder_id)}${w.welder_certificate ? ` (${w.welder_certificate})` : ''}`,
                             ],
                             ['Tillsats', w.filler_material],
+                            ...processRows(w, wps.find((x) => x.id === w.wps_id)).map(
+                              ([k, v]): [string, React.ReactNode] =>
+                                k === 'Inom WPS' && v.startsWith('Nej') ? [k, <span className="font-medium text-bad">{v}</span>] : [k, v],
+                            ),
                             ['Visuell kontroll', w.visual_inspection_result],
                             [
                               'Kontrollerad',

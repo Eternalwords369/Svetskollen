@@ -10,6 +10,7 @@ import type {
   Project,
   Signature,
   WeldReport,
+  Wps,
 } from './types'
 
 type Db = Awaited<ReturnType<typeof createClient>>
@@ -23,6 +24,7 @@ export type ProjectBundle = {
   hotWorkPermits: HotWorkPermitRecord[]
   signatures: Signature[]
   users: AppUser[]
+  wps: Wps[]
 }
 
 // Allt som hör till ett projekt, i ett svep. RLS avgör vad som syns.
@@ -45,9 +47,13 @@ export async function getProjectBundle(db: Db, projectId: string): Promise<Proje
     ...(deviations.data ?? []),
     ...(hotWorkPermits.data ?? []),
   ].map((r) => r.id)
-  const { data: signatures } = recordIds.length
-    ? await db.from('signatures').select('*').in('record_id', recordIds).order('signed_at')
-    : { data: [] }
+  const wpsIds = [...new Set((weldReports.data ?? []).flatMap((w) => (w.wps_id ? [w.wps_id] : [])))]
+  const [{ data: signatures }, { data: wps }] = await Promise.all([
+    recordIds.length
+      ? db.from('signatures').select('*').in('record_id', recordIds).order('signed_at')
+      : Promise.resolve({ data: [] }),
+    wpsIds.length ? db.from('wps').select('*').in('id', wpsIds) : Promise.resolve({ data: [] }),
+  ])
 
   return {
     company: company.data as Company,
@@ -58,6 +64,7 @@ export async function getProjectBundle(db: Db, projectId: string): Promise<Proje
     hotWorkPermits: (hotWorkPermits.data ?? []) as HotWorkPermitRecord[],
     signatures: (signatures ?? []) as Signature[],
     users: (users.data ?? []) as AppUser[],
+    wps: (wps ?? []) as Wps[],
   }
 }
 

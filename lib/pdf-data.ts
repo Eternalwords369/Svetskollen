@@ -8,6 +8,7 @@ import {
   projectStatusLabel,
   statusLabel,
 } from './labels'
+import { processRows } from './heat-input'
 import type {
   AppUser,
   Company,
@@ -17,6 +18,7 @@ import type {
   Project,
   Signature,
   WeldReport,
+  Wps,
 } from './types'
 
 export type PdfSignature = { name: string; signedAt: string; imagePath: string }
@@ -61,6 +63,7 @@ type Input = {
   hotWorkPermits?: HotWorkPermitRecord[]
   signatures: Signature[]
   users: AppUser[]
+  wps?: Wps[]
 }
 
 const dash = (v: string | null | undefined) => (v && v.trim() ? v : '–')
@@ -90,6 +93,7 @@ export function buildPdfData(
 
   const materialById = new Map(input.materials.map((m) => [m.id, m]))
   const weldById = new Map(input.weldReports.map((w) => [w.id, w]))
+  const wpsById = new Map((input.wps ?? []).map((w) => [w.id, w]))
 
   const rawMaterials =
     meta.filter && meta.filter.type === 'material'
@@ -146,8 +150,11 @@ export function buildPdfData(
       ['Svetsare', `${name(w.welder_id)}${w.welder_certificate ? ` (${w.welder_certificate})` : ''}`],
       ['Svetsdatum', formatDate(w.weld_date)],
       ['Svetsmetod', w.welding_method],
+      ['WPS', w.wps_reference],
       ['Grundmaterial', dash(w.base_material)],
       ['Tillsatsmaterial', dash(w.filler_material)],
+      // Processdata och WPS-bedömning – bara ifyllda värden.
+      ...processRows(w, w.wps_id ? wpsById.get(w.wps_id) : null),
       ['Visuell kontroll', w.visual_inspection_result],
       ['Kontrollerad av', checked(w.checked_by, w.checked_at)],
       ['Anteckningar', dash(w.notes)],

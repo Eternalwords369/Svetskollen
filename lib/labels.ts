@@ -45,6 +45,9 @@ export const certificateTypeLabel: Record<string, string> = {
   '3.2': '3.2 – Kontrollintyg (tredje part)',
 }
 
+// Förslag i fältet svetsmetod (ISO 4063).
+export const WELD_METHODS = ['111 MMA', '135 MAG', '136 MAG rörtråd', '138 MAG metallpulvertråd', '141 TIG', '131 MIG', '121 Pulverbåge']
+
 export function formatDate(value: string | null | undefined) {
   if (!value) return '–'
   return new Date(value).toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' })

@@ -1,15 +1,20 @@
 import Link from 'next/link'
+import type { Role } from '@/lib/types'
 
-const tabs = [
-  { href: '/settings/users', label: 'Användare och företag' },
-  { href: '/settings/forms', label: 'Formulär' },
-  { href: '/settings/account', label: 'Mitt konto' },
+const tabs: { href: string; label: string; roles: Role[] }[] = [
+  { href: '/settings/users', label: 'Användare och företag', roles: ['admin'] },
+  { href: '/settings/forms', label: 'Formulär', roles: ['admin'] },
+  { href: '/settings/wps', label: 'WPS-register', roles: ['admin', 'supervisor'] },
+  { href: '/settings/account', label: 'Mitt konto', roles: ['admin', 'supervisor', 'welder'] },
 ]
 
-export function SettingsTabs({ active }: { active: string }) {
+// Startsida för Inställningar per roll.
+export const settingsHome = (role: Role) => tabs.find((t) => t.roles.includes(role))!.href
+
+export function SettingsTabs({ active, role }: { active: string; role: Role }) {
   return (
     <nav aria-label="Inställningar" className="-mt-2 mb-6 flex gap-1 border-b border-line">
-      {tabs.map((t) => (
+      {tabs.filter((t) => t.roles.includes(role)).map((t) => (
         <Link
           key={t.href}
           href={t.href}

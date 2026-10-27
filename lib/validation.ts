@@ -37,6 +37,27 @@ const optionalId = z
   .nullish()
   .transform((v) => (v ? v : null))
 
+// Tal från formulär: tom sträng blir null, decimalkomma godtas ("1,2").
+const fmt = (n: number) => String(n).replace('.', ',')
+const optionalNumber = (label: string, min: number, max: number, unit = '') =>
+  z.preprocess(
+    (v) => {
+      if (v == null || (typeof v === 'string' && v.trim() === '')) return null
+      return typeof v === 'string' ? Number(v.trim().replace(',', '.')) : v
+    },
+    z
+      .number({ error: `Ange ${lower(label)} som ett tal.` })
+      .min(min, `${label} måste vara minst ${fmt(min)}${unit}.`)
+      .max(max, `${label} får vara högst ${fmt(max)}${unit}.`)
+      .nullable(),
+  )
+
+// Ja/Nej-val där tomt betyder "ej angivet".
+const optionalBool = z
+  .union([z.boolean(), z.enum(['true', 'false', ''])])
+  .nullish()
+  .transform((v) => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : null))
+
 const date = (label: string) => z.iso.date({ error: `Välj ${lower(label)} i kalendern.` })
 const choice = <T extends readonly [string, ...string[]]>(values: T, msg: string) => z.enum(values, { error: msg })
 const photos = z.array(z.string().min(1)).max(20, 'Välj högst 20 bilder per post.')
@@ -88,6 +109,20 @@ export const weldReportSchema = z
     filler_material: optional(200),
     welder_certificate: optional(100),
     notes: optional(),
+    wps_id: optionalId,
+    // Processdata. Sträckenergin räknas på servern och tas aldrig emot från klienten.
+    current_a: optionalNumber('Ström', 1, 1000, ' A'),
+    voltage_v: optionalNumber('Spänning', 1, 60, ' V'),
+    weld_length_mm: optionalNumber('Svetslängd', 1, 100000, ' mm'),
+    arc_time_s: optionalNumber('Båglängdstid', 1, 36000, ' s'),
+    thickness_mm: optionalNumber('Godstjocklek', 0.5, 500, ' mm'),
+    preheat_c: optionalNumber('Förvärmning', -20, 600, ' °C'),
+    interpass_c: optionalNumber('Interpasstemperatur', -20, 600, ' °C'),
+    // Deformation – bara datainsamling.
+    distortion_mm: optionalNumber('Deformation', 0, 1000, ' mm'),
+    straightening_min: optionalNumber('Riktningstid', 0, 10000, ' min'),
+    weld_sequence: optional(500),
+    clamped: optionalBool,
     photo_urls: photos.default([]),
     status: choice(WELD_STATUSES, 'Välj status').default('pending'),
     signature_path: signaturePath,
@@ -95,6 +130,46 @@ export const weldReportSchema = z
   .refine((d) => !requiresSignature(d.status) || d.signature_path, {
     path: ['signature_path'],
     message: 'Signera i rutan för att godkänna.',
+  })
+
+// Intervallpar i en WPS: [min-fält, max-fält].
+export const WPS_RANGES = [
+  ['thickness_min_mm', 'thickness_max_mm'],
+  ['current_min_a', 'current_max_a'],
+  ['voltage_min_v', 'voltage_max_v'],
+  ['heat_input_min_kj_mm', 'heat_input_max_kj_mm'],
+] as const
+
+export const wpsSchema = z
+  .object({
+    reference: required('WPS-referens', 100),
+    // "135 MAG" eller "135" → "135"
+    welding_method: z
+      .string({ error: 'Fyll i svetsmetod.' })
+      .trim()
+      .regex(/^\d{2,3}(\s.*)?$/, 'Ange ISO 4063-kod, till exempel 135.')
+      .transform((v) => v.match(/^\d+/)![0]),
+    base_material_group: optional(100),
+    thickness_min_mm: optionalNumber('Min tjocklek', 0.5, 500, ' mm'),
+    thickness_max_mm: optionalNumber('Max tjocklek', 0.5, 500, ' mm'),
+    current_min_a: optionalNumber('Min ström', 1, 1000, ' A'),
+    current_max_a: optionalNumber('Max ström', 1, 1000, ' A'),
+    voltage_min_v: optionalNumber('Min spänning', 1, 60, ' V'),
+    voltage_max_v: optionalNumber('Max spänning', 1, 60, ' V'),
+    heat_input_min_kj_mm: optionalNumber('Min sträckenergi', 0.01, 100, ' kJ/mm'),
+    heat_input_max_kj_mm: optionalNumber('Max sträckenergi', 0.01, 100, ' kJ/mm'),
+    preheat_min_c: optionalNumber('Förvärmning', -20, 600, ' °C'),
+    interpass_max_c: optionalNumber('Interpasstemperatur', -20, 600, ' °C'),
+    notes: optional(),
+    active: optionalBool.transform((v) => v ?? true),
+  })
+  .superRefine((d, ctx) => {
+    for (const [min, max] of WPS_RANGES) {
+      const lo = d[min]
+      const hi = d[max]
+      if (lo != null && hi != null && lo > hi)
+        ctx.addIssue({ code: 'custom', path: [max], message: 'Max måste vara minst lika stort som min.' })
+    }
   })
 
 export const deviationSchema = z.object({
