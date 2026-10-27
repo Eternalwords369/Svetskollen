@@ -11,6 +11,7 @@ import {
   projectStatusLabel,
 } from '@/lib/labels'
 import { canExportPdf, canManageProjects, canReview, canUpdateRecord, nextDeviationStatuses } from '@/lib/permissions'
+import { processRows } from '@/lib/heat-input'
 import { createClient } from '@/lib/supabase/server'
 import type { Signature } from '@/lib/types'
 import { DeviationStatusPanel } from '@/components/forms/DeviationStatusPanel'
@@ -42,6 +43,7 @@ export default async function ProjectPage({
 
   const { project, materials, weldReports, deviations, signatures } = bundle
   const users = new Map(bundle.users.map((u) => [u.id, u]))
+  const wpsById = new Map(bundle.wps.map((w) => [w.id, w]))
   const name = (uid: string | null) => (uid ? (users.get(uid)?.full_name ?? 'Okänd') : '–')
   const sigsFor = (recordId: string): Signature[] => signatures.filter((s) => s.record_id === recordId)
   const urls = await signedUrls(db, [
@@ -150,6 +152,9 @@ export default async function ProjectPage({
                   ['Svetsare', `${name(w.welder_id)}${w.welder_certificate ? ` (${w.welder_certificate})` : ''}`],
                   ['Grundmaterial', w.base_material],
                   ['Tillsats', w.filler_material],
+                  ...processRows(w, w.wps_id ? wpsById.get(w.wps_id) : null).map(([k, v]): [string, React.ReactNode] =>
+                    k === 'Inom WPS' && v.startsWith('Nej') ? [k, <span className="font-medium text-bad">{v}</span>] : [k, v],
+                  ),
                   ['Visuell kontroll', w.visual_inspection_result],
                   ['Kontrollerad', w.checked_at ? `${formatDateTime(w.checked_at)} av ${name(w.checked_by)}` : '–'],
                   ['Anteckningar', w.notes],

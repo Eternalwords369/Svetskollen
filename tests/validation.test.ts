@@ -8,6 +8,7 @@ import {
   projectSchema,
   signatureBelongsTo,
   weldReportSchema,
+  wpsSchema,
 } from '@/lib/validation'
 import { likePattern } from '@/lib/search'
 import { companyId, projectId, welder } from './fixtures'
@@ -74,6 +75,44 @@ describe('svetsprotokoll', () => {
   })
   it('kräver svetsare', () => {
     expect(parse(weldReportSchema, { ...weld, welder_id: '' }).error).toBeDefined()
+  })
+  it('processdata är valfri; tomma fält blir null', () => {
+    const r = parse(weldReportSchema, { ...weld, current_a: '', voltage_v: ' ', wps_id: '', clamped: '' })
+    expect(r.data).toMatchObject({ current_a: null, voltage_v: null, wps_id: null, clamped: null, weld_length_mm: null })
+  })
+  it('godtar decimalkomma och ja/nej', () => {
+    const r = parse(weldReportSchema, { ...weld, current_a: '215,5', voltage_v: '27', arc_time_s: '90', weld_length_mm: '300', clamped: 'false' })
+    expect(r.data).toMatchObject({ current_a: 215.5, voltage_v: 27, arc_time_s: 90, weld_length_mm: 300, clamped: false })
+  })
+  it('har rimliga gränser med svenska fel', () => {
+    const r = parse(weldReportSchema, { ...weld, current_a: '0', voltage_v: '61', interpass_c: 'varm' })
+    const errors = r.error && !r.error.ok ? r.error.errors! : {}
+    expect(errors.current_a).toBe('Ström måste vara minst 1 A')
+    expect(errors.voltage_v).toBe('Spänning får vara högst 60 V')
+    expect(errors.interpass_c).toBe('Interpasstemperatur måste vara ett tal')
+    expect(parse(weldReportSchema, { ...weld, current_a: '1000', voltage_v: '1' }).error).toBeUndefined()
+  })
+  it('tar aldrig emot sträckenergi från klienten', () => {
+    expect(parse(weldReportSchema, { ...weld, heat_input_kj_mm: 0.1 }).data).not.toHaveProperty('heat_input_kj_mm')
+  })
+})
+
+describe('WPS', () => {
+  const wps = { reference: 'WPS-135-03', welding_method: '135 MAG' }
+  it('godtar en minimal WPS och plockar ut metodkoden', () => {
+    expect(parse(wpsSchema, wps).data).toMatchObject({ welding_method: '135', current_min_a: null, active: true })
+  })
+  it('kräver ISO 4063-kod', () => {
+    const r = parse(wpsSchema, { ...wps, welding_method: 'MAG' })
+    expect(r.error && !r.error.ok && r.error.errors?.welding_method).toBe('Ange ISO 4063-kod, t.ex. 135')
+  })
+  it('min får inte vara större än max', () => {
+    const r = parse(wpsSchema, { ...wps, heat_input_min_kj_mm: '1,5', heat_input_max_kj_mm: '0,8' })
+    expect(r.error && !r.error.ok && r.error.errors?.heat_input_max_kj_mm).toBe('Max måste vara minst lika stort som min')
+    expect(parse(wpsSchema, { ...wps, current_min_a: '200', current_max_a: '200' }).error).toBeUndefined()
+  })
+  it('kan avaktiveras', () => {
+    expect(parse(wpsSchema, { ...wps, active: 'false' }).data?.active).toBe(false)
   })
 })
 
