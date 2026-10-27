@@ -32,7 +32,7 @@ Reglerna gäller i tre lager:
 
 ### 1. Supabase-projekt (EU)
 
-Skapa ett projekt på [supabase.com](https://supabase.com) i regionen **eu-north-1 (Stockholm)** eller **eu-central-1 (Frankfurt)**. Då lagras databas, autentisering och filer inom EU. Lägg också appen i en EU-region hos värden, till exempel Vercel `arn1` eller `fra1`.
+Skapa ett projekt på [supabase.com](https://supabase.com) i regionen **eu-north-1 (Stockholm)** eller **eu-central-1 (Frankfurt)**. Då lagras databas, autentisering och filer inom EU. Appens serverfunktioner körs i Stockholm (`arn1`), vilket styrs av `vercel.json`.
 
 Kör migrationen med något av följande:
 
@@ -172,7 +172,7 @@ Efter körningen jämfördes funktioner, triggers, policyer, tabeller, constrain
 
 Hemsidan och appen är separata. Hemsidan ligger på `svetskollen.se` (eget projekt, inte i det här repot). Appen ligger på `app.svetskollen.se`. Domänen finns hos Loopia och pekar i dag på Loopias parkeringssida. Med Vercel som värd för appen:
 
-1. **Vercel:** importera repot som ett eget projekt, välj region `arn1` (Stockholm) och lägg in miljövariablerna från `.env.example`. Sätt `NEXT_PUBLIC_SITE_URL=https://app.svetskollen.se` och ett nytt `IP_HASH_SECRET` (`openssl rand -hex 32`). `ALLOW_LOCAL_SEED` ska inte finnas.
+1. **Vercel:** importera repot som ett eget projekt och lägg in miljövariablerna från `.env.example`. Sätt `NEXT_PUBLIC_SITE_URL=https://app.svetskollen.se` och ett nytt `IP_HASH_SECRET` (`openssl rand -hex 32`). `ALLOW_LOCAL_SEED` ska inte finnas.
 2. **Domän:** lägg till `app.svetskollen.se` under *Settings → Domains*.
 3. **DNS hos Loopia** (*Loopia Customer Zone → DNS-editor*): lägg till `CNAME app` med det värde Vercel visar, normalt `cname.vercel-dns.com`. Rotdomänen och `www` lämnas till hemsidan.
 4. **Supabase** (*Authentication → URL Configuration*): Site URL `https://app.svetskollen.se`, Redirect URLs `https://app.svetskollen.se/**`.
