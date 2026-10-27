@@ -72,7 +72,7 @@ export function DraftNotice({ onDiscard }: { onDiscard: () => void }) {
   return (
     <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3 text-sm">
       <span>Ett osparat utkast har återställts.</span>
-      <button type="button" onClick={onDiscard} className="min-h-10 shrink-0 font-semibold text-accent underline">
+      <button type="button" onClick={onDiscard} className="min-h-11 shrink-0 font-semibold text-accent underline">
         Börja om
       </button>
     </div>

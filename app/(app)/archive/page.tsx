@@ -84,7 +84,7 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
             </label>
           </div>
           <Button type="submit" className="sm:col-span-3">
-            Sök
+            Sök i arkivet
           </Button>
         </form>
       </Card>

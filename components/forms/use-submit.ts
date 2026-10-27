@@ -14,7 +14,7 @@ export function useSubmit() {
       try {
         r = await run()
       } catch (e) {
-        r = { ok: false, message: e instanceof Error ? e.message : 'Något gick fel. Försök igen.' }
+        r = { ok: false, message: e instanceof Error ? e.message : 'Det gick inte att spara just nu. Kontrollera uppkopplingen och försök igen.' }
       }
       setResult(r)
       if (r.ok) onSuccess(r)

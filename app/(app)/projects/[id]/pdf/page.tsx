@@ -19,8 +19,8 @@ export default async function PdfPage({ params }: { params: Promise<{ id: string
   const open = deviations.filter((st) => st === 'open' || st === 'in_progress').length
   const pending = [...materials, ...welds].filter((st) => st === 'pending').length
   const warnings = [
-    open ? `${open} avvikelse(r) är fortfarande öppna.` : null,
-    pending ? `${pending} post(er) väntar på granskning.` : null,
+    open ? (open === 1 ? '1 avvikelse är fortfarande öppen.' : `${open} avvikelser är fortfarande öppna.`) : null,
+    pending ? (pending === 1 ? '1 post väntar på granskning.' : `${pending} poster väntar på granskning.`) : null,
   ].filter(Boolean)
 
   return (

@@ -36,17 +36,17 @@ export default async function DashboardPage() {
     <div className="space-y-8">
       <div>
         <p className="text-muted">Hej {user.full_name.split(' ')[0]}</p>
-        <h1 className="text-2xl font-bold tracking-tight">Översikt</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Översikt</h1>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <Card>
           <p className="text-sm text-muted">Aktiva projekt</p>
-          <p className="text-3xl font-bold tabular-nums">{projects.count ?? 0}</p>
+          <p className="text-3xl font-semibold tabular-nums">{projects.count ?? 0}</p>
         </Card>
         <Card className={openDeviations.count ? 'border-bad/40' : ''}>
           <p className="text-sm text-muted">Öppna avvikelser</p>
-          <p className={`text-3xl font-bold tabular-nums ${openDeviations.count ? 'text-bad' : ''}`}>{openDeviations.count ?? 0}</p>
+          <p className={`text-3xl font-semibold tabular-nums ${openDeviations.count ? 'text-bad' : ''}`}>{openDeviations.count ?? 0}</p>
         </Card>
       </div>
 
@@ -81,8 +81,8 @@ export default async function DashboardPage() {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Aktiva projekt</h2>
-          <Link href="/projects" className="text-sm font-medium text-accent">
-            Alla projekt
+          <Link href="/projects" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">
+            Visa alla projekt
           </Link>
         </div>
         {projects.data?.length ? (

@@ -95,7 +95,7 @@ export function DeviationStatusPanel({
       )}
       <div className="flex gap-2">
         <Button type="submit" disabled={pending} className="flex-1">
-          {pending ? 'Sparar…' : 'Spara'}
+          {pending ? 'Sparar…' : 'Spara status'}
         </Button>
         <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
           Avbryt

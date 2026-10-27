@@ -59,7 +59,7 @@ export default async function ProjectPage({
           items={[
             ['Projektnummer', project.project_number],
             ['Kund', project.customer_name],
-            ['Status', projectStatusLabel[project.status]],
+            ...(canManageProjects(user.role) ? [] : ([['Status', projectStatusLabel[project.status]]] as [string, string][])),
             ['Skapat', `${formatDate(project.created_at)} av ${name(project.created_by)}`],
           ]}
         />
@@ -78,9 +78,9 @@ export default async function ProjectPage({
                 </LinkButton>
                 <a
                   href={`${base}/pdf/download`}
-                  className="inline-flex min-h-12 items-center justify-center rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark"
+                  className="inline-flex min-h-12 items-center justify-center rounded-lg border border-line bg-surface px-5 font-semibold text-ink hover:bg-canvas"
                 >
-                  Ladda ner Komplett PDF (.pdf)
+                  Ladda ner PDF
                 </a>
               </div>
             )}
@@ -89,10 +89,10 @@ export default async function ProjectPage({
       </Card>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <LinkButton href={`${base}/materials/new`}>+ Materialkontroll</LinkButton>
-        <LinkButton href={`${base}/weld-reports/new`}>+ Svetsprotokoll</LinkButton>
+        <LinkButton href={`${base}/materials/new`}>Registrera material</LinkButton>
+        <LinkButton href={`${base}/weld-reports/new`}>Registrera svets</LinkButton>
         <LinkButton href={`${base}/deviations/new`} variant="secondary">
-          + Avvikelse
+          Rapportera avvikelse
         </LinkButton>
       </div>
 

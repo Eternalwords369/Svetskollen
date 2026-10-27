@@ -24,7 +24,7 @@ import {
 } from '@/lib/validation'
 import type { ActionResult, AppUser, Deviation } from '@/lib/types'
 
-const badFiles: ActionResult = { ok: false, message: 'Ogiltig bild eller signatur – ladda upp igen' }
+const badFiles: ActionResult = { ok: false, message: 'En bild eller signatur kunde inte läsas. Ladda upp den igen.' }
 
 function refresh(projectId: string) {
   revalidatePath(`/projects/${projectId}`)
@@ -74,7 +74,7 @@ export async function createMaterial(input: unknown): Promise<ActionResult> {
     const { signature_path, ...row } = parsed.data
 
     if (!materialStatusesFor(user.role).includes(row.status))
-      return { ok: false, message: 'Du kan inte sätta den statusen', errors: { status: 'Ej tillåten status' } }
+      return { ok: false, message: 'Din roll kan inte sätta den statusen. Be en arbetsledare granska posten.', errors: { status: 'Ej tillåten status' } }
     if (!filesOk(user, row.project_id, row.photo_urls, signature_path)) return badFiles
 
     const db = await createClient()
@@ -112,7 +112,7 @@ export async function createWeldReport(input: unknown): Promise<ActionResult> {
     const { signature_path, ...row } = parsed.data
 
     if (!weldStatusesFor(user.role).includes(row.status))
-      return { ok: false, message: 'Du kan inte sätta den statusen', errors: { status: 'Ej tillåten status' } }
+      return { ok: false, message: 'Din roll kan inte sätta den statusen. Be en arbetsledare granska posten.', errors: { status: 'Ej tillåten status' } }
     if (!filesOk(user, row.project_id, row.photo_urls, signature_path)) return badFiles
 
     const db = await createClient()
@@ -177,12 +177,12 @@ export async function reviewRecord(input: unknown): Promise<ActionResult> {
 
     if (!signatureBelongsTo(signature_path, user.company_id)) return badFiles
     if (record_type === 'material' && status === 'rework')
-      return { ok: false, message: 'Material kan inte sättas till omarbetning' }
+      return { ok: false, message: 'Material kan inte få status omarbetning. Välj godkänd eller avvikelse.' }
 
     const db = await createClient()
     const table = record_type === 'material' ? 'materials' : 'weld_reports'
     const { data: current } = await db.from(table).select('id, project_id').eq('id', record_id).single()
-    if (!current) return { ok: false, message: 'Posten hittades inte' }
+    if (!current) return { ok: false, message: 'Posten hittades inte. Ladda om sidan.' }
 
     // Signatur, statusbyte och kommentar sparas i en transaktion.
     const error = await review(db, record_type, record_id, status, notes, signature_path)
@@ -205,11 +205,11 @@ export async function updateDeviationStatus(input: unknown): Promise<ActionResul
     const db = await createClient()
     const { data } = await db.from('deviations').select('*').eq('id', id).single()
     const deviation = data as Deviation | null
-    if (!deviation) return { ok: false, message: 'Avvikelsen hittades inte' }
+    if (!deviation) return { ok: false, message: 'Avvikelsen hittades inte. Ladda om sidan.' }
 
-    if (!canUpdateRecord(user, deviation, 'deviation')) return { ok: false, message: 'Du saknar behörighet för detta' }
+    if (!canUpdateRecord(user, deviation, 'deviation')) return { ok: false, message: 'Din roll har inte behörighet till det här. Kontakta en admin om du behöver det.' }
     if (!nextDeviationStatuses(deviation.status, user.role).includes(status))
-      return { ok: false, message: 'Statusbytet är inte tillåtet', errors: { status: 'Ej tillåten status' } }
+      return { ok: false, message: 'Statusen kan inte ändras så. Ladda om sidan och välj en av de visade statusarna.', errors: { status: 'Ej tillåten status' } }
 
     // Signatur och statusbyte sparas i en transaktion.
     const { error } = await db.rpc('update_deviation_status_atomic', {
@@ -338,12 +338,12 @@ export async function startHotWorkFireWatch(input: unknown): Promise<ActionResul
       .select('id, project_id, status, work_ended_at')
       .eq('id', permit_id)
       .single()
-    if (!current) return { ok: false, message: 'Tillståndet hittades inte' }
+    if (!current) return { ok: false, message: 'Tillståndet hittades inte. Ladda om sidan.' }
     if (current.status !== 'active') {
-      return { ok: false, message: 'Efterbevakning kan bara startas på ett aktivt tillstånd' }
+      return { ok: false, message: 'Tillståndet är inte längre aktivt. Ladda om sidan.' }
     }
     if (current.work_ended_at) {
-      return { ok: false, message: 'Efterbevakningen har redan startats' }
+      return { ok: false, message: 'Efterbevakningen är redan startad. Ladda om sidan.' }
     }
 
     const { error } = await db.rpc('start_hot_work_fire_watch_atomic', {
@@ -372,9 +372,9 @@ export async function completeHotWorkFireWatch(input: unknown): Promise<ActionRe
       .select('id, project_id, status, work_ended_at, post_watch_minutes, fire_watch_user_id')
       .eq('id', permit_id)
       .single()
-    if (!current) return { ok: false, message: 'Tillståndet hittades inte' }
+    if (!current) return { ok: false, message: 'Tillståndet hittades inte. Ladda om sidan.' }
     if (current.status !== 'active') {
-      return { ok: false, message: 'Endast aktiva tillstånd kan avslutas efter efterbevakning' }
+      return { ok: false, message: 'Tillståndet är inte längre aktivt. Ladda om sidan.' }
     }
 
     const isManager = user.role === 'admin' || user.role === 'supervisor'
@@ -432,9 +432,9 @@ export async function revokeHotWorkPermit(input: unknown): Promise<ActionResult>
       .select('id, project_id, status')
       .eq('id', permit_id)
       .single()
-    if (!current) return { ok: false, message: 'Tillståndet hittades inte' }
+    if (!current) return { ok: false, message: 'Tillståndet hittades inte. Ladda om sidan.' }
     if (current.status !== 'active') {
-      return { ok: false, message: 'Endast aktiva tillstånd kan återkallas' }
+      return { ok: false, message: 'Tillståndet är inte längre aktivt och kan inte återkallas. Ladda om sidan.' }
     }
 
     const { error } = await db.rpc('revoke_hot_work_permit_atomic', {

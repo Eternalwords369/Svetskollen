@@ -39,7 +39,7 @@ describe('materialkontroll', () => {
     expect(Object.keys(errors).sort()).toEqual(
       ['certificate_type', 'charge_number', 'delivery_date', 'grade', 'material_type', 'supplier'].sort(),
     )
-    expect(errors.supplier).toBe('Leverantör är obligatoriskt')
+    expect(errors.supplier).toBe('Fyll i leverantör.')
   })
 
   it('kräver minst ett foto', () => {
@@ -119,10 +119,10 @@ describe('projekt och filvägar', () => {
   it('lösenordsbyte kräver minst 10 tecken och samma lösenord två gånger', () => {
     expect(parse(changePasswordSchema, { password: 'Svets-2026-ok', confirm: 'Svets-2026-ok' }).error).toBeUndefined()
     expect(parse(changePasswordSchema, { password: 'kort', confirm: 'kort' }).error).toMatchObject({
-      errors: { password: 'Lösenordet måste ha minst 10 tecken' },
+      errors: { password: 'Använd minst 10 tecken i lösenordet.' },
     })
     expect(parse(changePasswordSchema, { password: 'Svets-2026-ok', confirm: 'Svets-2026-xx' }).error).toMatchObject({
-      errors: { confirm: 'Lösenorden matchar inte' },
+      errors: { confirm: 'Skriv samma lösenord i båda fälten.' },
     })
     expect(parse(resetPasswordSchema, { user_id: 'inte-ett-id', password: 'Svets-2026-ok' }).error).toBeDefined()
   })

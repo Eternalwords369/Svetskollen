@@ -53,7 +53,7 @@ export async function updateRole(input: unknown): Promise<ActionResult> {
     const admin = await assertUser(['admin'])
     const parsed = parse(updateRoleSchema, input)
     if (parsed.error) return parsed.error
-    if (parsed.data.user_id === admin.id) return { ok: false, message: 'Du kan inte ändra din egen roll' }
+    if (parsed.data.user_id === admin.id) return { ok: false, message: 'Din egen roll ändras av en annan admin.' }
     const db = await createClient()
     const { error } = await db.from('users').update({ role: parsed.data.role }).eq('id', parsed.data.user_id)
     if (error) return dbError(error)
@@ -69,7 +69,7 @@ export async function setUserActive(input: unknown): Promise<ActionResult> {
     const parsed = parse(setUserActiveSchema, input)
     if (parsed.error) return parsed.error
     const { user_id, active } = parsed.data
-    if (user_id === admin.id) return { ok: false, message: 'Du kan inte avaktivera dig själv' }
+    if (user_id === admin.id) return { ok: false, message: 'Ditt eget konto avaktiveras av en annan admin.' }
 
     const db = await createClient()
     const { data, error } = await db
@@ -78,7 +78,7 @@ export async function setUserActive(input: unknown): Promise<ActionResult> {
       .eq('id', user_id)
       .select('id')
     if (error) return dbError(error)
-    if (!data?.length) return { ok: false, message: 'Användaren hittades inte' }
+    if (!data?.length) return { ok: false, message: 'Användaren hittades inte. Ladda om sidan.' }
 
     const { error: banError } = await createAdminClient().auth.admin.updateUserById(user_id, {
       ban_duration: active ? 'none' : '876000h',
@@ -100,17 +100,17 @@ export async function resetUserPassword(input: unknown): Promise<ActionResult> {
     const parsed = parse(resetPasswordSchema, input)
     if (parsed.error) return parsed.error
     const { user_id, password } = parsed.data
-    if (user_id === admin.id) return { ok: false, message: 'Byt ditt eget lösenord under Mitt konto' }
+    if (user_id === admin.id) return { ok: false, message: 'Byt ditt eget lösenord under Mitt konto.' }
 
     // RLS visar bara användare i adminens företag.
     const db = await createClient()
     const { data: target } = await db.from('users').select('id').eq('id', user_id).maybeSingle()
-    if (!target) return { ok: false, message: 'Användaren hittades inte' }
+    if (!target) return { ok: false, message: 'Användaren hittades inte. Ladda om sidan.' }
 
     const { error } = await createAdminClient().auth.admin.updateUserById(user_id, { password })
     if (error) {
       console.error(error)
-      return { ok: false, message: 'Lösenordet kunde inte bytas', errors: { password: 'Välj ett annat lösenord' } }
+      return { ok: false, message: 'Lösenordet kunde inte bytas. Försök igen om en stund.', errors: { password: 'Välj ett annat lösenord' } }
     }
     return { ok: true }
   })
@@ -127,7 +127,7 @@ export async function changeOwnPassword(input: unknown): Promise<ActionResult> {
       const same = error.code === 'same_password'
       return {
         ok: false,
-        message: same ? 'Välj ett annat lösenord än det nuvarande' : 'Lösenordet kunde inte bytas',
+        message: same ? 'Välj ett annat lösenord än det nuvarande' : 'Lösenordet kunde inte bytas. Försök igen om en stund.',
         errors: { password: same ? 'Samma som nuvarande lösenord' : 'Välj ett annat lösenord' },
       }
     }
@@ -142,7 +142,7 @@ export async function updateCompany(input: unknown): Promise<ActionResult> {
     if (parsed.error) return parsed.error
     const logo = parsed.data.logo_url
     if (logo && (!logo.startsWith(`${admin.company_id}/logo/`) || logo.includes('..') || !/\.(png|jpg)$/.test(logo)))
-      return { ok: false, message: 'Ogiltig logotyp – ladda upp igen' }
+      return { ok: false, message: 'Logotypen kunde inte läsas. Ladda upp den igen som PNG eller JPG.' }
     const db = await createClient()
     const { error } = await db.from('companies').update(parsed.data).eq('id', admin.company_id)
     if (error) return dbError(error)
