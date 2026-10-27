@@ -37,6 +37,10 @@ export type PdfData = {
   company: { name: string; orgNumber: string | null; logoPath: string | null }
   project: { number: string; title: string; customer: string; status: string; created: string }
   summary: [string, string][]
+  // Rapport för en enda post (PDF-knappen på en post) i stället för hela projektet.
+  single: boolean
+  // Det som återstår innan projektet kan lämnas över.
+  open: { pendingControls: number; openDeviations: number; activeHotWork: number }
   materials: PdfRecord[]
   weldReports: PdfRecord[]
   deviations: PdfRecord[]
@@ -62,8 +66,8 @@ type Input = {
 const dash = (v: string | null | undefined) => (v && v.trim() ? v : '–')
 
 const hotWorkStatusLabel: Record<string, string> = {
-  active: 'Aktivt tillstånd (Efterbevakning krävs)',
-  completed: 'Avslutat (Efterbevakning signerad)',
+  active: 'Aktivt – efterbevakning återstår',
+  completed: 'Avslutat',
   revoked: 'Återkallat',
 }
 
@@ -180,8 +184,11 @@ export function buildPdfData(
 
   const hotWorkPermits = rawHotWork.map((h) => {
     const checkedRules = h.checklist.filter((c) => c.checked).length
-    const opMode = HOT_WORK_VERIFICATION_MODE_LABELS[h.operator_verification_mode ?? 'manual_check']
-    const fwMode = HOT_WORK_VERIFICATION_MODE_LABELS[h.fire_watch_verification_mode ?? 'manual_check']
+    // Källan ("Manuell kontroll mot …") säger redan att kontrollen var manuell, så läget skrivs bara ut när det är något annat.
+    const modePrefix = (mode: string | null) =>
+      mode && mode !== 'manual_check' ? `${HOT_WORK_VERIFICATION_MODE_LABELS[mode as keyof typeof HOT_WORK_VERIFICATION_MODE_LABELS]} · ` : ''
+    const opMode = modePrefix(h.operator_verification_mode)
+    const fwMode = modePrefix(h.fire_watch_verification_mode)
     return {
       heading: `${h.permit_number} – ${h.workplace_location}`,
       status: hotWorkStatusLabel[h.status] ?? h.status,
@@ -195,16 +202,16 @@ export function buildPdfData(
           `${h.operator_name} (${h.operator_cert_id}, giltigt t.o.m. ${formatDate(h.operator_cert_valid_until)})`,
         ],
         [
-          'Certifikatkontroll hetarbetare',
-          `${opMode} · ${HOT_WORK_SOURCE_LABELS[h.operator_cert_source] ?? h.operator_cert_source} (${checked(
+          'Kontroll hetarbetare',
+          `${opMode}${HOT_WORK_SOURCE_LABELS[h.operator_cert_source] ?? h.operator_cert_source} (${checked(
             h.operator_cert_verified_by,
             h.operator_cert_verified_at,
           )})`,
         ],
         ['Brandvakt', `${h.fire_watch_name} (${h.fire_watch_cert_id})`],
         [
-          'Certifikatkontroll brandvakt',
-          `${fwMode} · ${HOT_WORK_SOURCE_LABELS[h.fire_watch_cert_source] ?? h.fire_watch_cert_source} (${checked(
+          'Kontroll brandvakt',
+          `${fwMode}${HOT_WORK_SOURCE_LABELS[h.fire_watch_cert_source] ?? h.fire_watch_cert_source} (${checked(
             h.fire_watch_cert_verified_by,
             h.fire_watch_cert_verified_at,
           )})`,
@@ -275,6 +282,12 @@ export function buildPdfData(
       created: formatDate(input.project.created_at),
     },
     summary,
+    single: Boolean(meta.filter),
+    open: {
+      pendingControls: [...rawMaterials, ...rawWelds].filter((r) => r.status !== 'approved').length,
+      openDeviations,
+      activeHotWork: count(rawHotWork, 'active'),
+    },
     materials,
     weldReports,
     deviations,
