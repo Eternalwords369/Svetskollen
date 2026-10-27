@@ -170,11 +170,11 @@ scripts/seed.ts
 Efter körningen jämfördes funktioner, triggers, policyer, tabeller, constraints, enums, index och lagringsbucket mot en lokal databas byggd från filerna. Allt var identiskt utom `signatures_insert` enligt ovan.
 
 
-Hemsidan och appen är separata. Hemsidan ligger på `svetskollen.se` (eget projekt, inte i det här repot). Appen ligger på `app.svetskollen.se`. Domänen finns hos Loopia och pekar i dag på Loopias parkeringssida. Med Vercel som värd för appen:
+Hemsidan och appen är separata. Hemsidan ligger på `www.svetskollen.se` (repot `svetskollen-web`) och appen på `app.svetskollen.se`. Domänen är registrerad hos Loopia, men namnservrarna pekar på Vercel (`ns1`/`ns2.vercel-dns.com`), så DNS sköts i Vercel. Så sattes appen upp:
 
 1. **Vercel:** importera repot som ett eget projekt och lägg in miljövariablerna från `.env.example`. Sätt `NEXT_PUBLIC_SITE_URL=https://app.svetskollen.se` och ett nytt `IP_HASH_SECRET` (`openssl rand -hex 32`). `ALLOW_LOCAL_SEED` ska inte finnas.
 2. **Domän:** lägg till `app.svetskollen.se` under *Settings → Domains*.
-3. **DNS hos Loopia** (*Loopia Customer Zone → DNS-editor*): lägg till `CNAME app` med det värde Vercel visar, normalt `cname.vercel-dns.com`. Rotdomänen och `www` lämnas till hemsidan.
+3. **DNS:** sköts av Vercel, eftersom namnservrarna pekar dit. Domänen läggs till i rätt Vercel-projekt och inget behöver göras hos Loopia.
 4. **Supabase** (*Authentication → URL Configuration*): Site URL `https://app.svetskollen.se`, Redirect URLs `https://app.svetskollen.se/**`.
 5. **E-post (senare):** för självservice av lösenord via e-post behövs SMTP under *Authentication → SMTP Settings*, med SPF och DKIM för domänen i Loopias DNS. Tills dess byter admin lösenord i appen.
 
