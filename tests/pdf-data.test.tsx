@@ -101,9 +101,9 @@ describe('PDF-data', () => {
   it('inkluderar Heta Arbeten-tillstånd med dokumenterad certifikatkontroll och efterbevakning', () => {
     expect(data.hotWorkPermits).toHaveLength(1)
     const hw = Object.fromEntries(data.hotWorkPermits[0].rows)
-    expect(hw['Certifikatkontroll hetarbetare']).toContain('Manuell kontroll')
-    expect(hw['Certifikatkontroll hetarbetare']).toContain('ID06 Kompetensdatabas')
-    expect(hw['Certifikatkontroll brandvakt']).toContain('Manuell kontroll')
+    expect(hw['Kontroll hetarbetare']).toContain('Manuell kontroll')
+    expect(hw['Kontroll hetarbetare']).toContain('ID06 Kompetensdatabas')
+    expect(hw['Kontroll brandvakt']).toContain('Manuell kontroll')
     expect(hw['Säkerhetsregler']).toBe('6 av 6 kontrollerade på plats')
     expect(hw['Efterbevakning']).toContain('Slutförd')
   })
@@ -117,6 +117,23 @@ describe('PDF-data', () => {
   it('listar alla bilder som ska bäddas in', () => {
     expect(pdfImagePaths(data)).toEqual([material.photo_urls[0], signatures[0].signature_image_url])
   })
+
+  it('räknar det som återstår före överlämning', () => {
+    expect(data.single).toBe(false)
+    expect(data.open.openDeviations).toBe(0)
+    expect(data.open.activeHotWork).toBe(0)
+    expect(data.open.pendingControls).toBe(
+      [material, weldReport].filter((r) => r.status !== 'approved').length,
+    )
+  })
+
+  it('renderar en PDF för en enda post', async () => {
+    const one = buildPdfData(input, { ...meta, filter: { type: 'material', recordId: material.id } })
+    expect(one.single).toBe(true)
+    expect(one.weldReports).toHaveLength(0)
+    const pdf = await renderToBuffer(<ProjectReport data={one} images={new Map()} />)
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  }, 20000)
 
   it('renderar en PDF', async () => {
     const pdf = await renderToBuffer(<ProjectReport data={data} images={new Map()} />)
