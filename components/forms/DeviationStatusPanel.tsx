@@ -90,7 +90,7 @@ export function DeviationStatusPanel({
       />
       {finishing && (
         <Field name={`dsig-${deviationId}`} label="Signatur" required error={errors.signature_path}>
-          <SignaturePad ref={signature} name={`dsig-${deviationId}`} invalid={!!errors.signature_path} />
+          <SignaturePad ownSignature ref={signature} name={`dsig-${deviationId}`} invalid={!!errors.signature_path} />
         </Field>
       )}
       <div className="flex gap-2">

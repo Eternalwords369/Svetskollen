@@ -117,7 +117,7 @@ export function MaterialForm({
 
       {requiresSignature(status) && (
         <Field name="signature" label="Signatur" required error={errors.signature_path}>
-          <SignaturePad ref={signature} name="signature" invalid={!!errors.signature_path} />
+          <SignaturePad ownSignature ref={signature} name="signature" invalid={!!errors.signature_path} />
         </Field>
       )}
 

@@ -447,7 +447,7 @@ export function HotWorkPermitPanel({
             </div>
 
             <Field name="hot-work-issuer-signature" label={`Signatur – ${issuerName}`} required>
-              <SignaturePad ref={issuerSigRef} name="hot-work-issuer-signature" />
+              <SignaturePad ownSignature ref={issuerSigRef} name="hot-work-issuer-signature" />
             </Field>
 
             <Button type="submit" disabled={submitting} className="w-full">
