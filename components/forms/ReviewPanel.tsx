@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { reviewRecord } from '@/app/actions/records'
 import {
-  SESSION_SIG_KEY,
+  readOwnCachedSignature,
   SignaturePad,
   uploadCachedSignature,
   type SignatureHandle,
@@ -34,9 +34,14 @@ export function ReviewPanel({
   const options = recordType === 'material' ? ['approved', 'deviation'] : ['approved', 'rework', 'deviation']
 
   useEffect(() => {
-    try {
-      setHasCachedSig(!!sessionStorage.getItem(SESSION_SIG_KEY))
-    } catch {}
+    let cancelled = false
+    // Bara den inloggade användarens egen sparade signatur aktiverar 1-klick.
+    readOwnCachedSignature().then((dataUrl) => {
+      if (!cancelled) setHasCachedSig(!!dataUrl)
+    })
+    return () => {
+      cancelled = true
+    }
   }, [open])
 
   function quickApproveWithSavedSignature() {
@@ -109,7 +114,7 @@ export function ReviewPanel({
       <TextArea name="notes" label="Kommentar" rows={2} />
       {requiresSignature(status) && (
         <Field name={`sig-${recordId}`} label="Signatur" required error={errors.signature_path}>
-          <SignaturePad ref={signature} name={`sig-${recordId}`} invalid={!!errors.signature_path} />
+          <SignaturePad ownSignature ref={signature} name={`sig-${recordId}`} invalid={!!errors.signature_path} />
         </Field>
       )}
       <div className="flex gap-2">

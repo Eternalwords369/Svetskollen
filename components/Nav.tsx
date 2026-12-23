@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { logout } from '@/app/actions/auth'
+import { forgetCachedSignature } from '@/components/SignaturePad'
 import { roleLabel } from '@/lib/labels'
 import { settingsHome } from './SettingsTabs'
 import type { AppUser } from '@/lib/types'
@@ -53,7 +54,10 @@ export function Nav({ user }: { user: AppUser }) {
               <br />
               {roleLabel[user.role]}
             </span>
-            <button className="min-h-11 rounded-lg px-3 text-sm font-medium text-muted hover:bg-canvas hover:text-ink">
+            <button
+              onClick={forgetCachedSignature}
+              className="min-h-11 rounded-lg px-3 text-sm font-medium text-muted hover:bg-canvas hover:text-ink"
+            >
               Logga ut
             </button>
           </form>

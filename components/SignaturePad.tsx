@@ -1,13 +1,39 @@
 'use client'
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { clearCachedSignature, readCachedSignature, writeCachedSignature } from '@/lib/signature-cache'
+import { createClient } from '@/lib/supabase/browser'
 import { uploadFile } from '@/lib/upload'
 
-export const SESSION_SIG_KEY = 'svetskollen:session_signature_png'
+// Signaturcachen är bunden till inloggad användare (se lib/signature-cache.ts).
+// Den får aldrig kunna användas av nästa person på en delad enhet.
+async function currentUserId(): Promise<string | null> {
+  try {
+    const { data } = await createClient().auth.getUser()
+    return data.user?.id ?? null
+  } catch {
+    return null
+  }
+}
+
+export async function readOwnCachedSignature(): Promise<string | null> {
+  const userId = await currentUserId()
+  try {
+    return readCachedSignature(sessionStorage, userId)
+  } catch {
+    return null
+  }
+}
+
+export function forgetCachedSignature() {
+  try {
+    clearCachedSignature(sessionStorage)
+  } catch {}
+}
 
 export async function uploadCachedSignature(companyId: string): Promise<string | null> {
   try {
-    const dataUrl = sessionStorage.getItem(SESSION_SIG_KEY)
+    const dataUrl = await readOwnCachedSignature()
     if (!dataUrl) return null
     const res = await fetch(dataUrl)
     const blob = await res.blob()
@@ -19,9 +45,23 @@ export async function uploadCachedSignature(companyId: string): Promise<string |
 
 export type SignatureHandle = { isEmpty: () => boolean; upload: (companyId: string) => Promise<string | null> }
 
-export function SignaturePad({ ref, invalid, name }: { ref: Ref<SignatureHandle>; invalid?: boolean; name: string }) {
+// ownSignature: signaturen är den inloggade användarens egen och får sparas
+// i den användarbundna cachen. Sätt aldrig detta när någon annan signerar
+// på enheten, till exempel en brandvakt – då ska signaturen ritas varje gång.
+export function SignaturePad({
+  ref,
+  invalid,
+  name,
+  ownSignature = false,
+}: {
+  ref: Ref<SignatureHandle>
+  invalid?: boolean
+  name: string
+  ownSignature?: boolean
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawing = useRef(false)
+  const hasDrawn = useRef(false)
   const [empty, setEmpty] = useState(true)
   const [hasSaved, setHasSaved] = useState(false)
 
@@ -36,10 +76,15 @@ export function SignaturePad({ ref, invalid, name }: { ref: Ref<SignatureHandle>
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
     ctx.strokeStyle = '#0f172a'
-    try {
-      if (sessionStorage.getItem(SESSION_SIG_KEY)) setHasSaved(true)
-    } catch {}
-  }, [])
+    if (!ownSignature) return
+    let cancelled = false
+    readOwnCachedSignature().then((dataUrl) => {
+      if (!cancelled && dataUrl) setHasSaved(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [ownSignature])
 
   function point(e: React.PointerEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect()
@@ -49,38 +94,52 @@ export function SignaturePad({ ref, invalid, name }: { ref: Ref<SignatureHandle>
   function clear() {
     const c = canvasRef.current!
     c.getContext('2d')!.clearRect(0, 0, c.width, c.height)
+    hasDrawn.current = false
     setEmpty(true)
   }
 
-  function applySaved() {
+  async function applySaved() {
     try {
-      const dataUrl = sessionStorage.getItem(SESSION_SIG_KEY)
-      if (!dataUrl || !canvasRef.current) return
+      const dataUrl = await readOwnCachedSignature()
+      if (!dataUrl) {
+        setHasSaved(false)
+        return
+      }
+      if (!canvasRef.current) return
       const img = new Image()
       img.onload = () => {
         const c = canvasRef.current!
         const ctx = c.getContext('2d')!
         ctx.clearRect(0, 0, c.width, c.height)
         ctx.drawImage(img, 0, 0, c.offsetWidth, c.offsetHeight)
+        hasDrawn.current = true
         setEmpty(false)
       }
       img.src = dataUrl
     } catch {}
   }
 
-  function persistToSession() {
+  async function persistToSession() {
     try {
-      if (!canvasRef.current) return
-      sessionStorage.setItem(SESSION_SIG_KEY, canvasRef.current.toDataURL('image/png'))
-      setHasSaved(true)
+      if (!ownSignature || !canvasRef.current || !hasDrawn.current) return
+      const userId = await currentUserId()
+      if (!userId) return
+      if (writeCachedSignature(sessionStorage, userId, canvasRef.current.toDataURL('image/png'))) {
+        setHasSaved(true)
+      }
     } catch {}
+  }
+
+  function forgetSaved() {
+    forgetCachedSignature()
+    setHasSaved(false)
   }
 
   useImperativeHandle(ref, () => ({
     isEmpty: () => empty,
     upload: async (companyId) => {
       if (empty) return null
-      persistToSession()
+      await persistToSession()
       const blob = await new Promise<Blob | null>((res) => canvasRef.current!.toBlob(res, 'image/png'))
       if (!blob) return null
       return uploadFile(`${companyId}/signatures/${crypto.randomUUID()}.png`, blob)
@@ -109,6 +168,7 @@ export function SignaturePad({ ref, invalid, name }: { ref: Ref<SignatureHandle>
             const [x, y] = point(e)
             ctx.lineTo(x, y)
             ctx.stroke()
+            hasDrawn.current = true
             setEmpty(false)
           }}
           onPointerUp={() => {
@@ -134,7 +194,12 @@ export function SignaturePad({ ref, invalid, name }: { ref: Ref<SignatureHandle>
             onClick={applySaved}
             className="min-h-11 rounded-lg border border-line bg-canvas px-3 text-sm font-semibold text-ink hover:border-accent"
           >
-            Använd sparad signatur från passet
+            Använd min sparade signatur
+          </button>
+        )}
+        {hasSaved && (
+          <button type="button" onClick={forgetSaved} className="min-h-11 text-sm font-medium text-muted underline">
+            Ta bort sparad signatur
           </button>
         )}
       </div>
