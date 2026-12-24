@@ -1,7 +1,14 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { clearAllDrafts, readDraft, removeDraft, writeDraft } from '@/lib/form-drafts'
+import {
+  areDraftWritesFrozen,
+  forgetDraftsOnLogout,
+  readDraft,
+  registerPendingDraftSave,
+  removeDraft,
+  writeDraft,
+} from '@/lib/form-drafts'
 
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 const SKIP = new Set(['file', 'radio', 'checkbox', 'hidden', 'password', 'submit', 'button'])
@@ -17,7 +24,7 @@ function fields(form: HTMLFormElement) {
 
 export function forgetFormDrafts() {
   try {
-    clearAllDrafts(localStorage)
+    forgetDraftsOnLogout(localStorage)
   } catch {}
 }
 
@@ -44,9 +51,17 @@ export function useDraft(key: string, userId: string) {
     }
 
     let timer: number | undefined
+    const cancelPendingSave = () => {
+      window.clearTimeout(timer)
+      timer = undefined
+    }
+    const unregister = registerPendingDraftSave(cancelPendingSave)
     const save = () => {
+      if (areDraftWritesFrozen()) return
       window.clearTimeout(timer)
       timer = window.setTimeout(() => {
+        timer = undefined
+        if (areDraftWritesFrozen()) return
         const values = Object.fromEntries(fields(form).map((el) => [el.name, el.value]))
         try {
           writeDraft(localStorage, userId, key, values)
@@ -56,7 +71,8 @@ export function useDraft(key: string, userId: string) {
     form.addEventListener('input', save)
     form.addEventListener('change', save)
     return () => {
-      window.clearTimeout(timer)
+      cancelPendingSave()
+      unregister()
       form.removeEventListener('input', save)
       form.removeEventListener('change', save)
     }

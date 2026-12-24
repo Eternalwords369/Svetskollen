@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  areDraftWritesFrozen,
   clearAllDrafts,
   DRAFT_MAX_AGE_MS,
+  forgetDraftsOnLogout,
   isLegacyDraftKey,
   readDraft,
+  registerPendingDraftSave,
   removeDraft,
+  resumeDraftWrites,
   scopedDraftKey,
   writeDraft,
 } from '@/lib/form-drafts'
@@ -26,6 +30,11 @@ function fakeStorage(initial: Record<string, string> = {}) {
     keys: () => [...map.keys()],
   }
 }
+
+afterEach(() => {
+  resumeDraftWrites()
+  vi.useRealTimers()
+})
 
 describe('formulärutkast', () => {
   it('returnerar utkastet till samma användare som sparade det', () => {
@@ -108,5 +117,42 @@ describe('formulärutkast', () => {
     expect(storage.has(scopedDraftKey('user-b', 'draft:material:project-1')!)).toBe(false)
     expect(storage.has('draft:deviation:project-1')).toBe(false)
     expect(storage.getItem('other')).toBe('kvar')
+  })
+
+  it('skriver inte tillbaka utkast när en väntande sparning eller blur körs under utloggning', () => {
+    vi.useFakeTimers()
+    const storage = fakeStorage()
+    expect(writeDraft(storage, 'user-a', FORM_KEY, VALUES)).toBe(true)
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const save = () => {
+      if (areDraftWritesFrozen()) return
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (areDraftWritesFrozen()) return
+        writeDraft(storage, 'user-a', FORM_KEY, VALUES)
+      }, 400)
+    }
+    const unregister = registerPendingDraftSave(() => {
+      clearTimeout(timer)
+      timer = undefined
+    })
+
+    save()
+    forgetDraftsOnLogout(storage)
+    expect(areDraftWritesFrozen()).toBe(true)
+    expect(storage.has(scopedDraftKey('user-a', FORM_KEY)!)).toBe(false)
+
+    // Blur/change efter att utloggningen startat får inte schemalägga en ny sparning.
+    save()
+    vi.advanceTimersByTime(400)
+    expect(writeDraft(storage, 'user-a', FORM_KEY, VALUES)).toBe(false)
+    expect(readDraft(storage, 'user-a', FORM_KEY)).toBeNull()
+    expect(storage.keys().filter((key) => key.startsWith('draft:'))).toEqual([])
+    unregister()
+
+    resumeDraftWrites()
+    expect(writeDraft(storage, 'user-b', FORM_KEY, { notes: 'nästa' })).toBe(true)
+    expect(readDraft(storage, 'user-b', FORM_KEY)).toEqual({ notes: 'nästa' })
   })
 })

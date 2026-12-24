@@ -17,6 +17,38 @@ type StoredDraft = { userId: string; at: number; values: DraftValues }
 
 export type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
 
+// När utloggning startar får inga fler utkast skrivas. Annars kan en väntande
+// debounce eller ett change-event från ett fält som tappar fokus spara tillbaka
+// föregående persons fält efter att localStorage redan rensats.
+let draftWritesFrozen = false
+const pendingSaveCancels = new Set<() => void>()
+
+export function areDraftWritesFrozen(): boolean {
+  return draftWritesFrozen
+}
+
+export function resumeDraftWrites(): void {
+  draftWritesFrozen = false
+}
+
+export function registerPendingDraftSave(cancel: () => void): () => void {
+  pendingSaveCancels.add(cancel)
+  return () => {
+    pendingSaveCancels.delete(cancel)
+  }
+}
+
+function cancelPendingDraftSaves(): void {
+  for (const cancel of [...pendingSaveCancels]) cancel()
+  pendingSaveCancels.clear()
+}
+
+export function forgetDraftsOnLogout(storage: DraftStorage): void {
+  draftWritesFrozen = true
+  cancelPendingDraftSaves()
+  clearAllDrafts(storage)
+}
+
 function listKeys(storage: DraftStorage): string[] {
   const keys: string[] = []
   for (let i = 0; i < storage.length; i++) {
@@ -100,7 +132,7 @@ export function writeDraft(
   now = Date.now(),
 ): boolean {
   const key = scopedDraftKey(userId, formKey)
-  if (!key) return false
+  if (!key || draftWritesFrozen) return false
   try {
     purgeLegacyDrafts(storage)
     storage.setItem(key, JSON.stringify({ userId, at: now, values } satisfies StoredDraft))

@@ -1,9 +1,11 @@
 'use client'
 
+import { useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { logout } from '@/app/actions/auth'
 import { forgetFormDrafts } from '@/components/forms/use-draft'
+import { resumeDraftWrites } from '@/lib/form-drafts'
 import { forgetCachedSignature } from '@/components/SignaturePad'
 import { roleLabel } from '@/lib/labels'
 import { settingsHome } from './SettingsTabs'
@@ -19,6 +21,10 @@ const icons: Record<string, string> = {
 
 export function Nav({ user }: { user: AppUser }) {
   const path = usePathname()
+  // Ny inloggning får spara utkast igen efter att utloggningen fryst skrivningarna.
+  useEffect(() => {
+    resumeDraftWrites()
+  }, [])
   const links = [
     { href: '/dashboard', label: 'Översikt', icon: 'home' },
     { href: '/projects', label: 'Projekt', icon: 'folder' },
