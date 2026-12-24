@@ -1,8 +1,11 @@
 'use client'
 
+import { useEffect } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { unstable_rethrow, usePathname } from 'next/navigation'
 import { logout } from '@/app/actions/auth'
+import { forgetFormDrafts } from '@/components/forms/use-draft'
+import { resumeDraftWrites } from '@/lib/form-drafts'
 import { forgetCachedSignature } from '@/components/SignaturePad'
 import { roleLabel } from '@/lib/labels'
 import { settingsHome } from './SettingsTabs'
@@ -18,6 +21,10 @@ const icons: Record<string, string> = {
 
 export function Nav({ user }: { user: AppUser }) {
   const path = usePathname()
+  // Ny inloggning får spara utkast igen efter att utloggningen fryst skrivningarna.
+  useEffect(() => {
+    resumeDraftWrites()
+  }, [])
   const links = [
     { href: '/dashboard', label: 'Översikt', icon: 'home' },
     { href: '/projects', label: 'Projekt', icon: 'folder' },
@@ -28,6 +35,20 @@ export function Nav({ user }: { user: AppUser }) {
   ]
   const active = (href: string) =>
     path === href || path.startsWith(`${href}/`) || (href.startsWith('/settings') && path.startsWith('/settings'))
+
+  async function submitLogout() {
+    forgetCachedSignature()
+    forgetFormDrafts()
+    try {
+      await logout()
+    } catch (error) {
+      // redirect() kastar; låt Next.js navigera. Vid riktigt fel stannar användaren
+      // kvar och ska kunna spara utkast igen.
+      unstable_rethrow(error)
+      resumeDraftWrites()
+      throw error
+    }
+  }
 
   return (
     <>
@@ -48,14 +69,17 @@ export function Nav({ user }: { user: AppUser }) {
               </Link>
             ))}
           </nav>
-          <form action={logout} className="flex items-center gap-3">
+          <form action={submitLogout} className="flex items-center gap-3">
             <span className="hidden text-right text-xs leading-tight text-muted md:block">
               {user.full_name}
               <br />
               {roleLabel[user.role]}
             </span>
             <button
-              onClick={forgetCachedSignature}
+              onClick={() => {
+                forgetCachedSignature()
+                forgetFormDrafts()
+              }}
               className="min-h-11 rounded-lg px-3 text-sm font-medium text-muted hover:bg-canvas hover:text-ink"
             >
               Logga ut

@@ -20,16 +20,18 @@ const MATERIAL_GRADES = ['S355J2', 'S355J2+N', 'S235JR', 'EN 1.4404', 'EN 1.4301
 export function MaterialForm({
   projectId,
   companyId,
+  userId,
   role,
   settings,
 }: {
   projectId: string
   companyId: string
+  userId: string
   role: Role
   settings: FormSettings
 }) {
   const router = useRouter()
-  const draft = useDraft(`draft:material:${projectId}`)
+  const draft = useDraft(`draft:material:${projectId}`, userId)
   const req = (field: string) => isRequired(settings, 'material', field)
 
   const { pending, errors, message, submit } = useSubmit()
