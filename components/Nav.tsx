@@ -76,7 +76,7 @@ export function Nav({ user }: { user: AppUser }) {
               {roleLabel[user.role]}
             </span>
             <button
-              onPointerDown={() => {
+              onClick={() => {
                 forgetCachedSignature()
                 forgetFormDrafts()
               }}
