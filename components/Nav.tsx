@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { unstable_rethrow, usePathname } from 'next/navigation'
 import { logout } from '@/app/actions/auth'
 import { forgetFormDrafts } from '@/components/forms/use-draft'
 import { resumeDraftWrites } from '@/lib/form-drafts'
@@ -36,6 +36,20 @@ export function Nav({ user }: { user: AppUser }) {
   const active = (href: string) =>
     path === href || path.startsWith(`${href}/`) || (href.startsWith('/settings') && path.startsWith('/settings'))
 
+  async function submitLogout() {
+    forgetCachedSignature()
+    forgetFormDrafts()
+    try {
+      await logout()
+    } catch (error) {
+      // redirect() kastar; låt Next.js navigera. Vid riktigt fel stannar användaren
+      // kvar och ska kunna spara utkast igen.
+      unstable_rethrow(error)
+      resumeDraftWrites()
+      throw error
+    }
+  }
+
   return (
     <>
       <header className="sticky top-0 z-20 border-b border-line bg-surface">
@@ -55,14 +69,14 @@ export function Nav({ user }: { user: AppUser }) {
               </Link>
             ))}
           </nav>
-          <form action={logout} className="flex items-center gap-3">
+          <form action={submitLogout} className="flex items-center gap-3">
             <span className="hidden text-right text-xs leading-tight text-muted md:block">
               {user.full_name}
               <br />
               {roleLabel[user.role]}
             </span>
             <button
-              onClick={() => {
+              onPointerDown={() => {
                 forgetCachedSignature()
                 forgetFormDrafts()
               }}

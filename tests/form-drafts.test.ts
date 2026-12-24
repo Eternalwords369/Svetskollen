@@ -155,4 +155,16 @@ describe('formulärutkast', () => {
     expect(writeDraft(storage, 'user-b', FORM_KEY, { notes: 'nästa' })).toBe(true)
     expect(readDraft(storage, 'user-b', FORM_KEY)).toEqual({ notes: 'nästa' })
   })
+
+  it('återupptar sparning om utloggningen misslyckas och användaren blir kvar', () => {
+    const storage = fakeStorage()
+    writeDraft(storage, 'user-a', FORM_KEY, VALUES)
+    forgetDraftsOnLogout(storage)
+    expect(writeDraft(storage, 'user-a', FORM_KEY, VALUES)).toBe(false)
+
+    resumeDraftWrites()
+    expect(areDraftWritesFrozen()).toBe(false)
+    expect(writeDraft(storage, 'user-a', FORM_KEY, VALUES)).toBe(true)
+    expect(readDraft(storage, 'user-a', FORM_KEY)).toEqual(VALUES)
+  })
 })
