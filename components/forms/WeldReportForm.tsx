@@ -52,7 +52,7 @@ export function WeldReportForm({
   wpsList: Wps[]
 }) {
   const router = useRouter()
-  const draft = useDraft(`draft:weld:${projectId}`)
+  const draft = useDraft(`draft:weld:${projectId}`, user.id)
   const req = (field: string) => isRequired(settings, 'weld_report', field)
   const methods = settings.presets.methods.length ? settings.presets.methods : WELD_METHODS
 

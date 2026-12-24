@@ -17,6 +17,7 @@ type Option = { id: string; label: string }
 export function DeviationForm({
   projectId,
   companyId,
+  userId,
   colleagues,
   materials,
   weldReports,
@@ -26,6 +27,7 @@ export function DeviationForm({
 }: {
   projectId: string
   companyId: string
+  userId: string
   colleagues: { id: string; full_name: string }[]
   materials: Option[]
   weldReports: Option[]
@@ -35,7 +37,7 @@ export function DeviationForm({
 }) {
   const router = useRouter()
   // Med förifylld beskrivning får utkastet en egen nyckel, så att ett äldre utkast inte skriver över den.
-  const draft = useDraft(`draft:deviation:${projectId}${description ? `:${linked}` : ''}`)
+  const draft = useDraft(`draft:deviation:${projectId}${description ? `:${linked}` : ''}`, userId)
   const req = (field: string) => isRequired(settings, 'deviation', field)
   const { pending, errors, message, submit } = useSubmit()
   const [photos, setPhotos] = useState<string[]>([])

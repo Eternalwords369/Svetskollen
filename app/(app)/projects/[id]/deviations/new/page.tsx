@@ -34,6 +34,7 @@ export default async function NewDeviationPage({
       <DeviationForm
         projectId={project.id}
         companyId={user.company_id}
+        userId={user.id}
         colleagues={colleagues.data ?? []}
         materials={(materials.data ?? []).map((m) => ({ id: m.id, label: `${m.material_type} ${m.grade} – charge ${m.charge_number}` }))}
         weldReports={(welds.data ?? []).map((w) => ({ id: w.id, label: `${w.drawing_position} – ${w.wps_reference}` }))}

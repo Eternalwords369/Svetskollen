@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { clearAllDrafts, readDraft, removeDraft, writeDraft } from '@/lib/form-drafts'
 
-const MAX_AGE = 7 * 24 * 3600 * 1000
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 const SKIP = new Set(['file', 'radio', 'checkbox', 'hidden', 'password', 'submit', 'button'])
 
@@ -15,9 +15,16 @@ function fields(form: HTMLFormElement) {
   )
 }
 
+export function forgetFormDrafts() {
+  try {
+    clearAllDrafts(localStorage)
+  } catch {}
+}
+
 // Sparar formulärets textfält lokalt medan man skriver, så att tappad täckning
 // eller ett felklick inte kostar ifyllda uppgifter. Bilder och signatur sparas inte.
-export function useDraft(key: string) {
+// Utkastet är bundet till userId och läses aldrig av en annan inloggad användare.
+export function useDraft(key: string, userId: string) {
   const ref = useRef<HTMLFormElement>(null)
   const [restored, setRestored] = useState(false)
 
@@ -25,11 +32,13 @@ export function useDraft(key: string) {
     const form = ref.current
     if (!form) return
     try {
-      const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as { at: number; values: Record<string, string> } | null
-      if (saved && Date.now() - saved.at < MAX_AGE) {
-        for (const el of fields(form)) if (el.name in saved.values) el.value = saved.values[el.name]
+      const saved = readDraft(localStorage, userId, key)
+      if (saved) {
+        for (const el of fields(form)) if (el.name in saved) el.value = saved[el.name]
         setRestored(true)
-      } else if (saved) localStorage.removeItem(key)
+      } else {
+        setRestored(false)
+      }
     } catch {
       // Lagring kan vara avstängd (privat läge) – formuläret fungerar ändå.
     }
@@ -40,7 +49,7 @@ export function useDraft(key: string) {
       timer = window.setTimeout(() => {
         const values = Object.fromEntries(fields(form).map((el) => [el.name, el.value]))
         try {
-          localStorage.setItem(key, JSON.stringify({ at: Date.now(), values }))
+          writeDraft(localStorage, userId, key, values)
         } catch {}
       }, 400)
     }
@@ -51,11 +60,11 @@ export function useDraft(key: string) {
       form.removeEventListener('input', save)
       form.removeEventListener('change', save)
     }
-  }, [key])
+  }, [key, userId])
 
   function clear() {
     try {
-      localStorage.removeItem(key)
+      removeDraft(localStorage, userId, key)
     } catch {}
     setRestored(false)
   }
