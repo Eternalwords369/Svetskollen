@@ -79,7 +79,8 @@ export function checkAgainstWps(report: WpsCheckInput, wps: WpsLimits): string[]
 
   const code = methodCode(report.welding_method)
   if (code && code !== wps.welding_method) out.push(`Svetsmetod ${code}, WPS gäller ${wps.welding_method}`)
-  check('Sträckenergi', report.heat_input_kj_mm, wps.heat_input_min_kj_mm, wps.heat_input_max_kj_mm, ' kJ/mm')
+  // Tre decimaler: 0,796 ska inte visas som 0,8 när gränsen är 0,8.
+  check('Sträckenergi', report.heat_input_kj_mm, wps.heat_input_min_kj_mm, wps.heat_input_max_kj_mm, ' kJ/mm', 3)
   check('Ström', report.current_a, wps.current_min_a, wps.current_max_a, ' A', 1)
   check('Spänning', report.voltage_v, wps.voltage_min_v, wps.voltage_max_v, ' V', 1)
   check('Godstjocklek', report.thickness_mm, wps.thickness_min_mm, wps.thickness_max_mm, ' mm', 1)
@@ -90,10 +91,14 @@ export function checkAgainstWps(report: WpsCheckInput, wps: WpsLimits): string[]
 
 const PROCESS_VALUES = ['current_a', 'voltage_v', 'heat_input_kj_mm', 'thickness_mm', 'preheat_c', 'interpass_c'] as const
 
-// Bedömning mot WPS. null = ingen WPS kopplad eller ingen processdata att bedöma.
+// Bedömning mot WPS. null = ingen WPS kopplad, eller varken processdata eller metod att bedöma.
+// Metodavvikelse visas även när alla numeriska värden saknas. Utan värden och utan avvikelse
+// påstås protokollet inte ligga inom WPS:en.
 export function wpsVerdict(report: WpsCheckInput, wps: WpsLimits | null | undefined) {
-  if (!wps || PROCESS_VALUES.every((k) => report[k] == null)) return null
+  if (!wps) return null
   const deviations = checkAgainstWps(report, wps)
+  const hasProcess = PROCESS_VALUES.some((k) => report[k] != null)
+  if (!hasProcess && deviations.length === 0) return null
   return { within: deviations.length === 0, deviations }
 }
 
@@ -121,7 +126,7 @@ export function processRows(report: WpsCheckInput, wps: WpsLimits | null | undef
   }
   add('Ström', report.current_a, ' A')
   add('Spänning', report.voltage_v, ' V')
-  add('Sträckenergi', report.heat_input_kj_mm, ' kJ/mm', 2)
+  add('Sträckenergi', report.heat_input_kj_mm, ' kJ/mm', 3)
   add('Godstjocklek', report.thickness_mm, ' mm')
   add('Förvärmning', report.preheat_c, ' °C', 0)
   add('Interpass', report.interpass_c, ' °C', 0)

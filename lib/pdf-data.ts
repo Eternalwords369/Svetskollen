@@ -302,6 +302,13 @@ export function buildPdfData(
   }
 }
 
+// Samma urval som PDF:en, så bilderna kan hämtas innan exporten registreras.
+export function pdfImagePathsFromBundle(input: Input, filter?: PdfFilter) {
+  return pdfImagePaths(
+    buildPdfData(input, { documentId: '', generatedAt: new Date(0), generatedBy: '', filter }),
+  )
+}
+
 // Alla filer PDF:en behöver hämta från lagringen.
 export function pdfImagePaths(data: PdfData) {
   const records = [

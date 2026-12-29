@@ -102,6 +102,48 @@ describe('kontroll mot WPS', () => {
     ])
   })
 
+  it('visar metodavvikelse även utan numeriska processvärden', () => {
+    const emptyMismatch = {
+      ...report,
+      welding_method: '141 TIG',
+      current_a: null,
+      voltage_v: null,
+      heat_input_kj_mm: null,
+      thickness_mm: null,
+      preheat_c: null,
+      interpass_c: null,
+    }
+    expect(wpsVerdict(emptyMismatch, wps)).toEqual({
+      within: false,
+      deviations: ['Svetsmetod 141, WPS gäller 135'],
+    })
+    expect(processRows(emptyMismatch, wps)).toEqual([['Inom WPS', 'Nej – Svetsmetod 141, WPS gäller 135']])
+  })
+
+  it('påstår inte att ett protokoll utan värden ligger inom WPS', () => {
+    const empty = {
+      ...report,
+      current_a: null,
+      voltage_v: null,
+      heat_input_kj_mm: null,
+      thickness_mm: null,
+      preheat_c: null,
+      interpass_c: null,
+    }
+    expect(wpsVerdict(empty, wps)).toBeNull()
+    expect(processRows(empty, wps)).toEqual([])
+    expect(processRows(empty, wps).some(([k, v]) => k === 'Inom WPS' && v === 'Ja')).toBe(false)
+  })
+
+  it('visar sträckenergi med tre decimaler så att gränsjämförelsen syns', () => {
+    expect(checkAgainstWps({ ...report, heat_input_kj_mm: 0.796 }, wps)).toEqual([
+      'Sträckenergi 0,796 kJ/mm, WPS tillåter 0,8–1,5 kJ/mm',
+    ])
+    expect(wpsVerdict({ ...report, heat_input_kj_mm: 0.796 }, wps)?.within).toBe(false)
+    expect(processRows({ ...report, heat_input_kj_mm: 0.796 }, wps)).toContainEqual(['Sträckenergi', '0,796 kJ/mm'])
+    expect(checkAgainstWps({ ...report, heat_input_kj_mm: 0.8 }, wps)).toEqual([])
+  })
+
   it('sammanfattar en WPS', () => {
     expect(wpsSummary({ ...wps, base_material_group: '1.2' })).toBe(
       '135 · 1.2 · 4–20 mm · 180–280 A · 22–30 V · 0,8–1,5 kJ/mm · förvärmning minst 20 °C · interpass högst 250 °C',

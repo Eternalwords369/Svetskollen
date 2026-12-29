@@ -1,8 +1,9 @@
 import { renderToBuffer } from '@react-pdf/renderer'
 import { AuthError, assertUser } from '@/lib/auth'
-import { getProjectBundle } from '@/lib/data'
-import { buildPdfData, pdfImagePaths, type PdfFilter } from '@/lib/pdf-data'
-import { ProjectReport, type PdfImages } from '@/lib/pdf/ProjectReport'
+import { DataLoadError, getProjectBundle } from '@/lib/data'
+import { buildPdfData, pdfImagePathsFromBundle, type PdfFilter } from '@/lib/pdf-data'
+import { downloadPdfImages, PdfExportError } from '@/lib/pdf-images'
+import { ProjectReport } from '@/lib/pdf/ProjectReport'
 import { createClient } from '@/lib/supabase/server'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -28,10 +29,26 @@ export async function GET(
       : undefined
 
   const db = await createClient()
-  const bundle = await getProjectBundle(db, id)
+  let bundle
+  try {
+    bundle = await getProjectBundle(db, id)
+  } catch (e) {
+    if (e instanceof DataLoadError)
+      return new Response('Projektets uppgifter kunde inte hämtas. Försök exportera PDF:en igen.', { status: 503 })
+    throw e
+  }
   if (!bundle) return new Response('Projektet hittades inte', { status: 404 })
 
+  let images
+  try {
+    images = await downloadPdfImages(db, pdfImagePathsFromBundle(bundle, filter))
+  } catch (e) {
+    if (e instanceof PdfExportError) return new Response(e.message, { status: 503 })
+    throw e
+  }
+
   // Databasen kontrollerar behörigheten igen, loggar exporten och ger dokument-ID.
+  // Registreringen sker först när data och bilder finns, så en misslyckad export inte loggas som klar.
   const { data: documentId, error } = await db.rpc('register_pdf_export', { p_project_id: id })
   if (error || !documentId) return new Response('Du saknar behörighet att exportera PDF', { status: 403 })
 
@@ -42,17 +59,13 @@ export async function GET(
     filter,
   })
 
-  const images: PdfImages = new Map()
-  await Promise.all(
-    [...new Set(pdfImagePaths(data))].map(async (path) => {
-      const format = /\.png$/i.test(path) ? 'png' : /\.jpe?g$/i.test(path) ? 'jpg' : null
-      if (!format) return
-      const { data: blob } = await db.storage.from('attachments').download(path)
-      if (blob) images.set(path, { data: Buffer.from(await blob.arrayBuffer()), format })
-    }),
-  )
+  let pdf
+  try {
+    pdf = await renderToBuffer(<ProjectReport data={data} images={images} />)
+  } catch {
+    return new Response('PDF:en kunde inte skapas. Försök igen.', { status: 500 })
+  }
 
-  const pdf = await renderToBuffer(<ProjectReport data={data} images={images} />)
   const safeProj = bundle.project.project_number.replace(/[^\w.-]+/g, '_')
   const filename = filter
     ? `${filter.type}-${filter.recordId.slice(0, 8)}-${safeProj}.pdf`

@@ -114,6 +114,22 @@ describe('PDF-data', () => {
     expect(Object.fromEntries(unknownWps.weldReports[1].rows)).not.toHaveProperty('Inom WPS')
   })
 
+  it('visar metodavvikelse i PDF även utan processvärden', () => {
+    const mismatch = buildPdfData(
+      {
+        ...input,
+        weldReports: [{ ...weldReport, wps_id: wps.id, wps_reference: wps.reference, welding_method: '141 TIG' }],
+      },
+      meta,
+    )
+    expect(Object.fromEntries(mismatch.weldReports[0].rows)['Inom WPS']).toBe('Nej – Svetsmetod 141, WPS gäller 135')
+    const emptyOk = buildPdfData(
+      { ...input, weldReports: [{ ...weldReport, wps_id: wps.id, wps_reference: wps.reference }] },
+      meta,
+    )
+    expect(Object.fromEntries(emptyOk.weldReports[0].rows)).not.toHaveProperty('Inom WPS')
+  })
+
   it('kopplar avvikelse till material och signatur', () => {
     const d = data.deviations[0]
     expect(Object.fromEntries(d.rows)['Gäller']).toContain('charge C123')
