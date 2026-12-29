@@ -27,44 +27,125 @@ export type ProjectBundle = {
   wps: Wps[]
 }
 
+export class DataLoadError extends Error {
+  constructor(message = 'Projektets uppgifter kunde inte hämtas. Försök igen.') {
+    super(message)
+    this.name = 'DataLoadError'
+  }
+}
+
+// PostgREST lägger .in()-filter i URL:en (standardtak 8000 tecken). UUID:n chunkas därför.
+export const IN_FILTER_CHUNK = 40
+// Under Supabases standardtak på 1000 rader; paginering hämtar resten.
+export const QUERY_PAGE_SIZE = 500
+
+type QueryError = { message: string } | null
+type PageResult<T> = { data: T[] | null; error: QueryError; count: number | null }
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
+  return out
+}
+
+async function fetchPages<T>(
+  query: (from: number, to: number) => PromiseLike<PageResult<T>>,
+): Promise<T[]> {
+  const rows: T[] = []
+  let expected: number | null = null
+  for (let from = 0; from <= 100_000; ) {
+    const { data, error, count } = await query(from, from + QUERY_PAGE_SIZE - 1)
+    if (error) throw new DataLoadError()
+    if (count != null) {
+      if (expected != null && count !== expected) throw new DataLoadError()
+      expected = count
+    }
+    const page = data ?? []
+    rows.push(...page)
+    if (expected != null && rows.length > expected) throw new DataLoadError()
+    if (page.length === 0) break
+    from += page.length
+    if (expected != null && rows.length >= expected) break
+  }
+  if (expected != null && rows.length !== expected) throw new DataLoadError()
+  if (rows.length > 100_000) throw new DataLoadError()
+  return rows
+}
+
+async function fetchByIds<T>(
+  ids: string[],
+  query: (chunk: string[], from: number, to: number) => PromiseLike<PageResult<T>>,
+): Promise<T[]> {
+  if (!ids.length) return []
+  const rows: T[] = []
+  for (const chunk of chunks(ids, IN_FILTER_CHUNK)) {
+    rows.push(...(await fetchPages((from, to) => query(chunk, from, to))))
+  }
+  return rows
+}
+
 // Allt som hör till ett projekt, i ett svep. RLS avgör vad som syns.
+// Saknat projekt ger null. Frågefel, avhuggen data eller saknat företag ger DataLoadError.
 export async function getProjectBundle(db: Db, projectId: string): Promise<ProjectBundle | null> {
-  const { data: project } = await db.from('projects').select('*').eq('id', projectId).maybeSingle()
+  const { data: project, error: projectError } = await db.from('projects').select('*').eq('id', projectId).maybeSingle()
+  if (projectError) throw new DataLoadError()
   if (!project) return null
 
-  const [company, materials, weldReports, deviations, hotWorkPermits, users] = await Promise.all([
+  const [companyResult, materials, weldReports, deviations, hotWorkPermits, users] = await Promise.all([
     db.from('companies').select('id, name, org_number, logo_url').eq('id', project.company_id).single(),
-    db.from('materials').select('*').eq('project_id', projectId).order('created_at'),
-    db.from('weld_reports').select('*').eq('project_id', projectId).order('created_at'),
-    db.from('deviations').select('*').eq('project_id', projectId).order('created_at'),
-    db.from('hot_work_permits').select('*').eq('project_id', projectId).order('created_at'),
-    db.from('users').select('id, email, full_name, role, company_id, deactivated_at').order('full_name'),
+    fetchPages<Material>((from, to) =>
+      db.from('materials').select('*', { count: 'exact' }).eq('project_id', projectId).order('created_at').order('id').range(from, to),
+    ),
+    fetchPages<WeldReport>((from, to) =>
+      db.from('weld_reports').select('*', { count: 'exact' }).eq('project_id', projectId).order('created_at').order('id').range(from, to),
+    ),
+    fetchPages<Deviation>((from, to) =>
+      db.from('deviations').select('*', { count: 'exact' }).eq('project_id', projectId).order('created_at').order('id').range(from, to),
+    ),
+    fetchPages<HotWorkPermitRecord>((from, to) =>
+      db
+        .from('hot_work_permits')
+        .select('*', { count: 'exact' })
+        .eq('project_id', projectId)
+        .order('created_at')
+        .order('id')
+        .range(from, to),
+    ),
+    fetchPages<AppUser>((from, to) =>
+      db
+        .from('users')
+        .select('id, email, full_name, role, company_id, deactivated_at', { count: 'exact' })
+        .order('full_name')
+        .order('id')
+        .range(from, to),
+    ),
   ])
 
-  const recordIds = [
-    ...(materials.data ?? []),
-    ...(weldReports.data ?? []),
-    ...(deviations.data ?? []),
-    ...(hotWorkPermits.data ?? []),
-  ].map((r) => r.id)
-  const wpsIds = [...new Set((weldReports.data ?? []).flatMap((w) => (w.wps_id ? [w.wps_id] : [])))]
-  const [{ data: signatures }, { data: wps }] = await Promise.all([
-    recordIds.length
-      ? db.from('signatures').select('*').in('record_id', recordIds).order('signed_at')
-      : Promise.resolve({ data: [] }),
-    wpsIds.length ? db.from('wps').select('*').in('id', wpsIds) : Promise.resolve({ data: [] }),
+  if (companyResult.error || !companyResult.data) throw new DataLoadError()
+
+  const recordIds = [...materials, ...weldReports, ...deviations, ...hotWorkPermits].map((r) => r.id)
+  const wpsIds = [...new Set(weldReports.flatMap((w) => (w.wps_id ? [w.wps_id] : [])))]
+  const [signatures, wps] = await Promise.all([
+    fetchByIds<Signature>(recordIds, (chunk, from, to) =>
+      db.from('signatures').select('*', { count: 'exact' }).in('record_id', chunk).order('signed_at').order('id').range(from, to),
+    ),
+    fetchByIds<Wps>(wpsIds, (chunk, from, to) =>
+      db.from('wps').select('*', { count: 'exact' }).in('id', chunk).order('id').range(from, to),
+    ),
   ])
+
+  signatures.sort((a, b) => a.signed_at.localeCompare(b.signed_at) || a.id.localeCompare(b.id))
 
   return {
-    company: company.data as Company,
+    company: companyResult.data as Company,
     project: project as Project,
-    materials: (materials.data ?? []) as Material[],
-    weldReports: (weldReports.data ?? []) as WeldReport[],
-    deviations: (deviations.data ?? []) as Deviation[],
-    hotWorkPermits: (hotWorkPermits.data ?? []) as HotWorkPermitRecord[],
-    signatures: (signatures ?? []) as Signature[],
-    users: (users.data ?? []) as AppUser[],
-    wps: (wps ?? []) as Wps[],
+    materials,
+    weldReports,
+    deviations,
+    hotWorkPermits,
+    signatures,
+    users,
+    wps,
   }
 }
 

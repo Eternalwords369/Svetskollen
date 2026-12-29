@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { requireUser } from '@/lib/auth'
-import { getProjectBundle, signedUrls } from '@/lib/data'
+import { DataLoadError, getProjectBundle, signedUrls } from '@/lib/data'
 import { formatDate, projectStatusLabel } from '@/lib/labels'
 import { canExportPdf, canManageProjects } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
@@ -28,7 +28,22 @@ export default async function ProjectPage({
   const [{ id }, { saved }] = await Promise.all([params, searchParams])
   const user = await requireUser()
   const db = await createClient()
-  const bundle = await getProjectBundle(db, id)
+  let bundle
+  try {
+    bundle = await getProjectBundle(db, id)
+  } catch (e) {
+    if (e instanceof DataLoadError) {
+      return (
+        <div className="space-y-6">
+          <PageHeader title="Projekt" back="/projects" />
+          <Card>
+            <p>Projektets uppgifter kunde inte hämtas. Ladda om sidan och försök igen.</p>
+          </Card>
+        </div>
+      )
+    }
+    throw e
+  }
   if (!bundle) notFound()
 
   const { project, materials, weldReports, deviations, hotWorkPermits, signatures } = bundle
@@ -107,6 +122,7 @@ export default async function ProjectPage({
         usersRecord={usersRecord}
         urlsRecord={urlsRecord}
         colleagues={colleagues}
+        wps={bundle.wps}
       />
     </div>
   )
